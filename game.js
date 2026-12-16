@@ -147,13 +147,16 @@ document.onpointerlockchange=()=>{hint.hidden=!!document.pointerLockElement;look
 function free(x,z){
  return Math.max(Math.abs(x),Math.abs(z))<31&&!walls.some(([a,b,w,d])=>Math.abs(x-a)<w&&Math.abs(z-b)<d)
 }
+const fill=new T.DirectionalLight(0xfff4e9,.85)
+scene.add(fill)
 const animateHero=createHero(T,scene)
 const target=new T.Vector3(),back=new T.Vector3()
-let distance=4
+let distance=3.45,zoom=3.45
+canvas.onwheel=e=>{zoom=T.MathUtils.clamp(zoom+e.deltaY*.002,1.1,5)}
 function follow(dt){
- target.set(p.x,1.36,p.z)
+ target.set(p.x,zoom<2?1.36+(2-zoom)*.32:1.36,p.z)
  back.set(0,0,1).applyEuler(camera.rotation)
- let limit=4.1
+ let limit=zoom
  // Pull the camera forward before it reaches a wall or tree.
  for(const [x,z,w,d] of walls){
   const a=(x-w+.12-p.x)/(back.x||1e-9),b=(x+w-.12-p.x)/(back.x||1e-9)
@@ -162,11 +165,12 @@ function follow(dt){
   if(near>0 && near<Math.min(Math.max(a,b),Math.max(c,e)))limit=Math.min(limit,near)
  }
  distance=Math.min(limit,distance+dt*6)
- if(distance<1.6){
+ if(distance<1.6 && limit<zoom){
   back.y+=(1.6-distance)*.95/Math.max(distance,.01)
  }
  camera.position.copy(target).addScaledVector(back,distance)
  camera.lookAt(target)
+ fill.position.copy(camera.position).sub(target).normalize().add(new T.Vector3(.55,.45,0))
 }
 const clock=new T.Clock()
 function draw(){

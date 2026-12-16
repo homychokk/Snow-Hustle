@@ -15,24 +15,64 @@ function createHero(T,scene){
   parent.add(m)
   return m
  }
- const shirt=0x82ade3,skin=0xe6a57d,hair=0x32221f,black=0x191b22,jeans=0x253955
- const body=joint(root,0,.88,0)
- const torso=part(body,shirt,0,.36,.025,.365,.475,.315)
- // Shape the shirt hem and shoulders.
- const profile=[[.26,-.04],[.335,0],[.365,.2],[.339,.48],[.35,.64],[.30,.72],[.14,.77],[0,.77]]
- torso.geometry=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),32)
- torso.scale.set(1,1,.85)
- torso.position.y=0
- part(body,jeans,0,.015,0,.33,.15,.25)
- for(let i=0;i<6;i++)part(body,0xfff4da,0,.085+i*.11,.025+[.299,.31,.304,.295,.291,.296][i],.012,.012,.009)
- const head=joint(body,0,.92,0)
- part(head,skin,0,-.045,0,.19,.207,.185)
- part(head,hair,0,.01,-.054,.197,.208,.165)
- part(head,skin,0,-.046,.18,.033,.036,.032)
- part(head,hair,0,-.158,.135,.077,.055,.036)
- part(head,skin,0,-.135,.164,.043,.012,.01)
- part(head,black,0,.005,.195,.037,.008,.009)
- const cap=part(head,0x635940,0,.12,-.008,.216,.16,.218)
+ const skin=0xe6a57d,hair=0x32221f,black=0x191b22,jeans=0x253955
+ // Woven fabric with fine cross threads, seams and soft creases.
+ function weave(color){
+  const tile=document.createElement('canvas')
+  tile.width=tile.height=512
+  const ctx=tile.getContext('2d')
+  ctx.fillStyle='#eee';ctx.fillRect(0,0,512,512)
+  for(let n=0;n<512;n+=3){
+   ctx.fillStyle='rgba(25,36,64,.1)'
+   ctx.fillRect(n,0,1,512);ctx.fillRect(0,n,512,1)
+  }
+  for(let n=0;n<18;n++){
+   const y=256+240*Math.sin(n*17)
+   const g=ctx.createLinearGradient(0,y-6,0,y+6)
+   g.addColorStop(0,'#0000');g.addColorStop(.42,'#10244536')
+   g.addColorStop(.6,'#ffffff50');g.addColorStop(1,'#fff0')
+   ctx.save();ctx.translate(n*137%512,0);ctx.rotate(.16*Math.sin(n))
+   ctx.fillStyle=g;ctx.fillRect(-74,y-6,148,12);ctx.restore()
+  }
+  const map=new T.CanvasTexture(tile)
+  map.colorSpace=T.SRGBColorSpace
+  return new T.MeshStandardMaterial({color,map,roughness:.92})
+ }
+ const cotton=weave(0xa6caff),denim=weave(0x415572)
+ function garment(parent,mat,rows,depth){
+  const geo=new T.LatheGeometry(rows.map(([y,r])=>new T.Vector2(r,y)),48)
+  const m=new T.Mesh(geo,mat)
+  m.scale.z=depth
+  parent.add(m)
+  return m
+ }
+ function line(parent,color,r,points,closed=false){
+  const curve=new T.CatmullRomCurve3(points.map(a=>new T.Vector3(...a)),closed)
+  return part(parent,color,0,0,0,1,1,1,new T.TubeGeometry(curve,24,r,6,closed))
+ }
+ const body=joint(root,0,.88,0),chest=joint(body,0,0,0)
+ const rows=[[-.055,0],[-.05,.306],[-.034,.32],[.008,.315],[.12,.33],[.22,.335],[.32,.324],[.46,.306],[.59,.316],[.645,.302],[.68,.244],[.716,.125],[.718,0]]
+ const torso=garment(chest,cotton,rows,.83)
+ torso.position.z=.02
+ const front=rows.slice(2,-2).map(([y,r])=>[0,y,.02+r*.83])
+ line(chest,0x7094c3,.0045,front)
+ for(const [x,y,z] of front.slice(1,8))part(chest,0xfff8ea,x,y,z+.004,.008,.008,.005)
+ line(chest,0x7197c4,.004,[[-.27,.55,-.11],[0,.51,-.24],[.27,.55,-.11]])
+ part(body,jeans,0,.015,0,.303,.15,.23)
+ part(chest,skin,0,.727,0,.107,.116,.108)
+ const head=joint(chest,0,.879,.018)
+ head.scale.setScalar(.81)
+ const face=garment(head,new T.MeshStandardMaterial({color:skin}),[[-.205,0],[-.195,.078],[-.16,.135],[-.112,.166],[-.07,.179],[-.028,.181],[.025,.175],[.118,.174],[.188,.11],[.21,0]],1)
+ face.position.z=.005
+ part(head,hair,0,.034,-.063,.192,.204,.156)
+ part(head,skin,0,-.021,.18,.022,.054,.023)
+ part(head,0xe39c78,0,-.048,.195,.031,.023,.024)
+ part(head,hair,0,-.155,.132,.068,.043,.025)
+ part(head,0xcb8066,0,-.119,.165,.044,.014,.011)
+ line(head,0x6a372f,.003,[[-.045,-.115,.165],[0,-.116,.178],[.045,-.115,.165]])
+ part(head,black,0,.005,.195,.03,.006,.007)
+ const eyes=[]
+ const cap=part(head,0x635940,0,.117,-.008,.212,.158,.218)
  const cloth=document.createElement('canvas')
  cloth.width=128;cloth.height=64
  const c=cloth.getContext('2d')
@@ -49,26 +89,43 @@ function createHero(T,scene){
  const limbs=[]
  for(const s of [-1,1]){
   part(head,skin,s*.184,-.04,0,.037,.059,.03)
-  part(head,hair,s*.035,-.094,.171,.048,.017,.016).rotation.z=-s*.32
-  part(head,black,s*.074,.004,.172,.014,.017,.012)
-  part(head,hair,s*.079,.053,.172,.055,.009,.009).rotation.z=s*.1
-  part(head,black,s*.082,0,.191,1,.79,1,new T.TorusGeometry(.068,.008,8,32))
-  part(head,black,s*.157,.006,.094,.008,.009,.105).rotation.y=-s*.32
-  part(body,0x608bc4,s*.074,.701,.233,.061,.092,.025).rotation.z=-s*.49
-  const arm=joint(body,s*.322,.629,0)
-  arm.rotation.z=s*.15
-  part(arm,shirt,0,-.135,0,.111,.234,.119)
-  part(arm,shirt,0,-.411,.038,.086,.2,.092).rotation.x=-.22
-  part(arm,0x709ad1,0,-.554,.073,.081,.05,.083)
-  part(arm,skin,0,-.639,.092,.059,.101,.078)
-  part(arm,skin,-s*.039,-.62,.147,.029,.056,.031)
-  const leg=joint(body,s*.158,0,0)
-  part(leg,jeans,0,-.183,0,.156,.295,.167)
+  part(head,hair,s*.036,-.089,.181,.045,.014,.012).rotation.z=-s*.32
+  const eye=joint(head,s*.071,0,.166)
+  eyes.push(eye)
+  eye.rotation.y=s*.35
+  part(eye,0xffefdd,0,0,0,.036,.014,.01)
+  part(eye,0x624333,0,0,.008,.013,.013,.005)
+  part(eye,black,0,0,.012,.007,.008,.003)
+  part(eye,0xffffff,.004,.004,.014,.003,.003,.002)
+  line(head,hair,.009,[[s*.029,.04,.176],[s*.078,.053,.155],[s*.123,.04,.128]])
+  line(head,black,.007,[[s*.017,.028,.199],[s*.076,.04,.193],[s*.147,.028,.165],[s*.132,-.04,.17],[s*.067,-.05,.194],[s*.028,-.033,.2]],true)
+  line(head,black,.006,[[s*.145,.022,.164],[s*.182,.016,.051],[s*.19,.01,-.02]])
+  for(let j=0;j<5;j++)part(head,hair,s*(.064+j*.024),.093-j*.005,.16-j*.017,.022,.061,.018).rotation.z=s*.74
+  const collar=new T.BufferGeometry()
+  collar.setAttribute('position',new T.Float32BufferAttribute([
+   s*.005,.67,.242, s*.095,.734,.085, s*.159,.67,.184,
+   s*.005,.67,.242, s*.159,.67,.184, s*.089,.587,.282
+  ],3))
+  collar.computeVertexNormals()
+  const flap=part(chest,0x83a9da,0,0,0,1,1,1,collar)
+  flap.material.side=T.DoubleSide
+  const arm=joint(chest,s*.294,.594,0)
+  arm.rotation.z=s*.14
+  garment(arm,cotton,[[-.37,0],[-.342,.079],[-.31,.091],[-.28,.085],[-.22,.097],[-.04,.106],[.026,.091],[.062,.062],[.075,0]],1.08)
+  const elbow=joint(arm,0,-.31,0)
+  garment(elbow,cotton,[[-.287,0],[-.282,.063],[-.228,.065],[-.215,.079],[-.196,.073],[-.16,.081],[-.07,.09],[0,.084],[.048,0]],1)
+  part(elbow,skin,0,-.327,0,.047,.076,.059)
+  for(let j=0;j<4;j++)part(elbow,skin,-s*.008,-.385+j*.003,.036-j*.023,.018,.052-j*.003,.014)
+  part(elbow,skin,-s*.034,-.337,.047,.021,.047,.023).rotation.x=-.48
+  const leg=joint(body,s*.144,0,0)
+  garment(leg,denim,[[-.445,0],[-.41,.096],[-.36,.108],[-.312,.113],[-.292,.11],[-.13,.14],[.04,.151],[.09,0]],1.1)
   const knee=joint(leg,0,-.39,0)
-  part(knee,jeans,0,-.183,0,.116,.255,.124)
-  part(knee,black,0,-.396,.056,.113,.09,.19)
-  part(knee,0x44434a,0,-.434,.056,.115,.029,.192)
-  limbs.push({arm,leg,knee,s})
+  garment(knee,denim,[[-.367,0],[-.36,.09],[-.333,.092],[-.319,.085],[-.296,.096],[-.275,.088],[-.16,.1],[-.07,.109],[0,.105],[.05,0]],1.06)
+  const foot=joint(knee,0,-.39,0)
+  part(foot,black,0,0,.044,.093,.083,.167)
+  part(foot,0x48454a,0,-.041,.046,.098,.029,.174)
+  for(let j=0;j<3;j++)part(foot,0x585559,0,.069-j*.008,.091+j*.024,.058,.005,.007)
+  limbs.push({arm,elbow,leg,knee,foot,s})
  }
  const shadow=part(root,0x241d32,0,.045,0,.53,.008,.39)
  shadow.material.transparent=true
@@ -81,13 +138,24 @@ function createHero(T,scene){
    const angle=Math.atan2(dx,dz)-body.rotation.y
    body.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*(1-Math.exp(-15*dt))
   }
-  phase+=travel*3.1
-  weight+=((travel?1:0)-weight)*(1-Math.exp(-14*dt))
-  body.position.y=.88+.035*Math.abs(Math.sin(phase))*weight+.006*Math.sin(t*3)
-  for(const {arm,leg,knee,s} of limbs){
-   leg.rotation.x=s*Math.sin(phase)*.55*weight
-   knee.rotation.x=Math.max(0,s*Math.cos(phase))*.73*weight
-   arm.rotation.x=-leg.rotation.x*.85
+  const pace=travel/Math.max(.001,dt)
+  phase+=Math.min(travel*3.65,dt*15)
+  weight+=(Math.min(1,pace/1.8)-weight)*(1-Math.exp(-14*dt))
+  const breath=Math.sin(t*2.35),stride=Math.sin(phase)*weight
+  body.position.y=.88+.027*stride*stride
+  chest.scale.y=1+.006*breath
+  chest.scale.z=1+.012*breath
+  chest.rotation.set(.022+weight*.072,.095*stride,.027*Math.cos(phase)*weight)
+  head.rotation.set(-chest.rotation.x+.024*Math.sin(t*1.7),.17*Math.sin(t*1.16)*(1-weight)-.064*stride,.025*Math.sin(t*.8))
+  const blink=Math.min(1,Math.abs((t+1.6)%3.73-1.865)*11)
+  for(const eye of eyes)eye.scale.y=.035+.965*blink
+  for(const {arm,elbow,leg,knee,foot,s} of limbs){
+   const lift=Math.max(0,s*Math.cos(phase))*weight
+   leg.rotation.x=s*stride*.57-.32*lift
+   knee.rotation.x=.05+.85*lift
+   foot.rotation.x=-leg.rotation.x-knee.rotation.x+.32*lift
+   arm.rotation.x=.12-s*stride*.44+.024*breath
+   elbow.rotation.x=-.25-weight*.38+.12*s*stride
   }
  }
 }
