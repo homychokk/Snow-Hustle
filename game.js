@@ -104,23 +104,16 @@ for(const [type,items] of Object.entries(batches)){
  items.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(color))})
  scene.add(mesh)
 }
-const gems=[[0,0],[-7,-2.6],[6.5,-12],[18,0],[-17,15]].map(([x,z])=>{
- const gem=new T.Mesh(new T.OctahedronGeometry(.46),new T.MeshBasicMaterial({color:0x49ffea}))
- gem.add(new T.LineSegments(new T.EdgesGeometry(gem.geometry),new T.LineBasicMaterial({color:0xffffff})))
- gem.position.set(x,1,z);scene.add(gem);return gem
-})
-const keys=new Set(),p=new T.Vector3(),pad=document.querySelector('#pad'),hint=document.querySelector('footer')
+const keys=new Set(),p=new T.Vector3(),pad=document.querySelector('#pad')
 p.set(0,1.65,8)
-let yaw=0,pitch=-.23,joyX=0,joyY=0,look,stick,count=0
-if(getComputedStyle(pad).display==='block')hint.textContent='Слева — ходьба, справа — обзор'
-onkeydown=e=>keys.add(e.code)
+let yaw=0,pitch=-.36,joyX=0,joyY=0,look,stick
 onkeyup=e=>keys.delete(e.code)
 function rotate(dx,dy){
  yaw-=dx*.003
  pitch=T.MathUtils.clamp(pitch-dy*.003,-1.15,.18)
 }
 canvas.onpointerdown=e=>{
- if(e.pointerType==='mouse')canvas.requestPointerLock?.()
+ if(e.pointerType==='mouse' && e.button===0)holding=queued=true
  look={id:e.pointerId,x:e.clientX,y:e.clientY}
  canvas.setPointerCapture(e.pointerId)
 }
@@ -139,11 +132,11 @@ onpointermove=e=>{
 pad.onpointerdown=e=>{stick=e.pointerId;pad.setPointerCapture(stick);onpointermove(e)}
 function reset(){stick=null;joyX=joyY=0;pad.firstChild.style.transform=''}
 onpointerup=onpointercancel=e=>{
+ if(e.pointerType==="mouse"||e.pointerId===digPointer)holding=false
  if(e.pointerId===stick)reset()
  if(e.pointerId===look?.id)look=null
 }
-onblur=()=>{keys.clear();reset();look=null}
-document.onpointerlockchange=()=>{hint.hidden=!!document.pointerLockElement;look=null}
+onblur=()=>{holding=false;keys.clear();reset();look=null}
 function free(x,z){
  return Math.max(Math.abs(x),Math.abs(z))<31&&!walls.some(([a,b,w,d])=>Math.abs(x-a)<w&&Math.abs(z-b)<d)
 }
@@ -172,6 +165,193 @@ function follow(dt){
  camera.lookAt(target)
  fill.position.copy(camera.position).sub(target).normalize().add(new T.Vector3(.55,.45,0))
 }
+const $=id=>document.getElementById(id)
+const panel=$('panel'),saveKey='amber-valley-1'
+const sites=[
+ ['Сосновая смола',0,6.55,0xffbb44,3,5],
+ ['Медная жила',-9,0,0xff7138,14,17],
+ ['Голубой опал',0,-14,0x55ecff,58,60],
+ ['Лунный кварц',19,0,0xe4b2ff,240,215],
+ ['Сердце горы',0,25,0xff516d,950,740]
+]
+const costs=[85,580,3550,21000,128000]
+const state={coins:0,items:0,value:0,power:0,bag:0,tempo:0,luck:0,stage:0,
+ pits:sites.map(()=>({depth:0,hits:0}))}
+try{Object.assign(state,JSON.parse(localStorage.getItem(saveKey)))}catch{}
+function save(){
+ try{localStorage.setItem(saveKey,JSON.stringify(state));$('save').textContent='Прогресс сохранён на этом устройстве'}
+ catch{$('save').textContent='Браузер не разрешил сохранение'}
+}
+const capacity=()=>8+state.bag*5
+const power=()=>Math.round(1.61**state.power)
+const interval=()=>.55*.88**state.tempo
+const upgrades=[
+ ['power','Лопата',14,18,1.83,n=>'Сила '+Math.round(1.61**n)],
+ ['bag','Рюкзак',12,28,1.84,n=>8+n*5+' мест'],
+ ['tempo','Перчатки',9,55,2.33,n=>(.55*.88**n).toFixed(2)+' с за удар'],
+ ['luck','Сито',10,70,2.15,n=>5+n*3+'% на тройную цену']
+]
+let holding=false,digPointer,swing=0,facing=null,cooldown=0,notice=0,queued=false
+function toast(msg){
+ $('loot').textContent=msg
+ notice=1.45
+}
+function refresh(){
+ $('stage').textContent=state.stage===5?'Маяк горит!':'Маяк  '+state.stage+' / 5'
+ $('score').innerHTML='<strong>● '+state.coins+'</strong>　Рюкзак '+state.items+'/'+capacity()
+ $('sell').textContent='Продать · '+state.value+' ●'
+ $('sell').disabled=!state.items
+ $('wallet').textContent='Баланс  ● '+state.coins
+ $('goal').textContent=state.stage===5?'Свет вернулся в долину! Теперь можно ставить рекорды глубины.':'Зажги маяк, чтобы путники нашли дорогу домой. '+(state.stage<4?'Следующая залежь — '+sites[state.stage+1][0]+'.':'Осталось установить линзу!')
+ $('goods').replaceChildren()
+ function offer(label,price,action){
+  const btn=document.createElement('button')
+  btn.innerHTML='<span>'+(price?price+' ●':'Макс.')+'</span>'+label
+  btn.disabled=!price||state.coins<price
+  btn.onclick=()=>{state.coins-=price;action();save();refresh()}
+  $('goods').append(btn)
+ }
+ if(state.stage<5)offer('Маяк · этап '+(state.stage+1)+'/5',costs[state.stage],()=>{
+  state.stage++
+  panel.close()
+  toast(state.stage===5?'Маяк зажжён!':'Открыто · '+sites[state.stage][0])
+ })
+ for(const [key,title,max,base,factor,desc] of upgrades){
+  const n=state[key],price=n<max?Math.round(base*factor**n):0
+  offer(title+' · ур. '+(n+1)+'<br>'+desc(n)+(price?' → '+desc(n+1):''),price,()=>state[key]++)
+ }
+}
+function sell(){
+ if(!state.items)return
+ toast('+'+state.value+' монет')
+ state.coins+=state.value
+ state.items=state.value=0
+ refresh();save()
+}
+function shop(){
+ if(panel.open)return panel.close()
+ holding=queued=false
+ keys.clear();reset();look=null
+ refresh();panel.showModal()
+}
+$('sell').onclick=sell
+$('shop').onclick=shop
+$('close').onclick=()=>panel.close()
+$('dig').onpointerdown=e=>{
+ digPointer=e.pointerId
+ e.currentTarget.setPointerCapture(digPointer)
+ holding=queued=true
+}
+$('dig').oncontextmenu=e=>e.preventDefault()
+onkeydown=e=>{
+ if(e.code==='KeyE'&&!e.repeat)return shop()
+ if(panel.open)return
+ if(e.code==='KeyR'&&!e.repeat)sell()
+ if(e.code==='Space'){e.preventDefault();if(!e.repeat)queued=true}
+ keys.add(e.code)
+}
+function object(parent,geometry,color,x,y,z,glow=false){
+ const mat=glow?new T.MeshBasicMaterial({color}):new T.MeshStandardMaterial({color})
+ const m=new T.Mesh(geometry,mat)
+ m.position.set(x,y,z);parent.add(m);return m
+}
+const beacon=new T.Group()
+scene.add(beacon)
+for(let i=0;i<5;i++)object(beacon,new T.TorusGeometry(2.7,.085,6,40),0xffdb75,6.5,2+i*2,-15.5,true).rotation.x=Math.PI/2
+const beam=object(scene,new T.CylinderGeometry(5,1,48,24,1,true),0xffef87,6.5,35,-15.5,true)
+beam.material.transparent=true;beam.material.opacity=.45
+const pits=sites.map(([,x,z,color],i)=>{
+ const group=new T.Group()
+ group.position.set(x,.06,z);scene.add(group)
+ object(group,new T.CylinderGeometry(.99,.99,.026,32),0x452a32,0,0,0)
+ const mound=object(group,new T.DodecahedronGeometry(.83,1),0x925139,0,0,0)
+ const rim=object(group,new T.TorusGeometry(1,.026,6,48),color,0,.035,0,true)
+ rim.rotation.x=Math.PI/2
+ for(let j=0;j<12;j++){
+  const a=j*2.4,r=.21+.052*j
+  const ore=object(mound,new T.OctahedronGeometry(.14),color,r*Math.sin(a),Math.sqrt(.72-r*r),r*Math.cos(a),true)
+  ore.scale.y=1.7;ore.rotation.z=Math.sin(j)*.6
+ }
+ const marker=object(group,new T.OctahedronGeometry(.21),color,0,1,0,true)
+ return {group,mound,rim,marker}
+})
+const chips=Array.from({length:10},()=>object(scene,new T.OctahedronGeometry(.056),0xffcc44,0,0,0,true))
+let burst=0
+function strike(i,hp){
+ const pit=state.pits[i],site=sites[i]
+ cooldown=interval()
+ burst=.38
+ for(const chip of chips){
+  chip.position.copy(pits[i].group.position)
+  chip.material.color.setHex(site[3])
+ }
+ pit.hits+=power()
+ if(pit.hits>=hp){
+  const rare=Math.random()<.05+.03*state.luck
+  const reward=Math.round(site[5]*(1+Math.min(1,pit.depth*.006)))*(rare?3:1)
+  state.value+=reward;state.items++
+  if(state.items===capacity())holding=false
+  pit.depth++;pit.hits=0
+  toast((rare?'Редкая находка! ':'')+'+'+reward+' ● в рюкзак')
+  refresh()
+ }
+ save()
+}
+function tick(dt,t){
+ cooldown=Math.max(0,cooldown-dt)
+ notice-=dt
+ if(notice<=0&&$('loot').textContent)$('loot').textContent=''
+ beacon.children.forEach((m,i)=>m.visible=i<state.stage)
+ beam.visible=state.stage===5
+ let nearest=Infinity,i=0
+ pits.forEach(({group,marker,mound,rim},j)=>{
+  const d=Math.hypot(group.position.x-p.x,group.position.z-p.z)
+  if(d<nearest){nearest=d;i=j}
+  const open=j<=state.stage
+  marker.position.y=1.15+.12*Math.sin(t*3+j)
+  marker.rotation.y=t
+  marker.visible=d>2.45
+  rim.material.color.setHex(open?sites[j][3]:0x837788)
+  marker.material.color.copy(rim.material.color)
+  const pit=state.pits[j]
+  mound.scale.y=.52-.42*pit.hits/strength(j)
+  mound.visible=open
+ })
+ const near=nearest<=2.45,open=i<=state.stage,full=state.items>=capacity()
+ const pit=state.pits[i],hp=strength(i)
+ const valid=near&&open&&!full&&!panel.open
+ if(valid&&(holding||keys.has('Space')||queued)&&!cooldown)strike(i,hp)
+ queued=false
+ swing=Math.sin(Math.PI*cooldown/interval())
+ const spot=pits[i].group.position
+ facing=near&&cooldown>0?Math.atan2(spot.x-p.x,spot.z-p.z):null
+ burst-=dt
+ chips.forEach((m,j)=>{
+  m.visible=burst>0
+  if(m.visible){
+   m.position.x+=Math.cos(j*7)*dt*2
+   m.position.z+=Math.sin(j*7)*dt*2
+   m.position.y=.32+18*(.38-burst)*burst
+  }
+ })
+ const destination=Math.min(4,state.stage)
+ const [name,x,z]=sites[destination]
+ const angle=Math.atan2(x-p.x,p.z-z)+yaw
+ const arrow='↑↗→↘↓↙←↖'[(Math.round(angle*4/Math.PI)%8+8)%8]
+ const guide=arrow+' '+name+' · '+Math.ceil(Math.hypot(x-p.x,z-p.z))+' м'
+ $('stage').textContent=state.stage===5?'Маяк горит!':state.stage>0&&destination!==i?'Маяк '+state.stage+'/5 · '+arrow+' '+Math.ceil(Math.hypot(x-p.x,z-p.z))+' м':'Маяк '+state.stage+'/5 · '+costs[state.stage]+' ●'
+ $('zone').textContent=near?sites[i][0]+' · '+(open?'глубина '+pit.depth+' м':'нужен маяк '+i):guide
+ $('bar').max=hp
+ $('bar').value=near?pit.hits:0
+ $('help').textContent=full?'Рюкзак полон · Продать (R)':!near?'WASD / джойстик · Тяни для обзора':!open?guide:
+  'Удерживай «Копать» · '+pit.hits+'/'+hp+' · Удар '+power()
+ $('dig').disabled=!valid
+}
+function strength(i){
+ return Math.ceil(sites[i][4]*(1+Math.min(2,state.pits[i].depth*.012)))
+}
+refresh()
+save()
 const clock=new T.Clock()
 function draw(){
  const dt=Math.min(.05,clock.getDelta()),t=clock.elapsedTime
@@ -182,18 +362,10 @@ function draw(){
  if(free(p.x+dx,p.z))p.x+=dx
  if(free(p.x,p.z+dz))p.z+=dz
  camera.rotation.set(pitch,yaw,0,'YXZ')
- animateHero(p,p.x-oldX,p.z-oldZ,dt,t)
+ tick(dt,t)
+ animateHero(p,p.x-oldX,p.z-oldZ,dt,t,swing,facing,state.power,state.bag)
  follow(dt)
  sky.position.copy(camera.position)
- for(const gem of gems){
- if(!gem.visible)continue
- gem.rotation.y=t*1.6
- gem.position.y=1.2+.15*Math.sin(t*3)
- if(gem.position.distanceTo(p)<1.55){
- gem.visible=false
- document.querySelector('#score').textContent=++count===5?'◆ Все собраны!':'◆ '+count+' / 5'
- }
- }
  renderer.render(scene,camera)
  requestAnimationFrame(draw)
 }

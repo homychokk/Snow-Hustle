@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Тихий перевал • Going Guzhbaning</title>
+<title>Янтарный маяк • Going Guzhbaning</title>
 <style>
 body{margin:0;background:#342e48;color:#fff9dd;font:600 14px system-ui;overflow:hidden;touch-action:none;user-select:none}
 canvas{display:block}
@@ -11,9 +11,45 @@ small{display:block;color:#ffce84;font-size:10px;letter-spacing:3px}
 footer{bottom:22px;left:50%;transform:translateX(-50%);white-space:nowrap}
 #pad{display:none;bottom:32px;left:24px;padding:0;width:112px;height:112px;border-radius:50%;background:#17233855;pointer-events:auto}
 i{display:block;margin:34px;width:44px;height:44px;background:#fffc;border-radius:50%}
-@media(pointer:coarse),(max-width:740px){#pad{display:block}footer{white-space:normal;left:auto;right:10px;transform:none;width:130px;font-size:12px}header,#score{font-size:14px;padding:10px}}
+button,dialog{font:inherit;color:inherit;border:1px solid #fff2;border-radius:14px;background:#20273d}
+button{padding:13px 17px;cursor:pointer;touch-action:none}
+button:hover{filter:brightness(1.18)}
+button:disabled{opacity:.5;cursor:default}
+strong,#loot{color:#ffcc69}
+#dig,#sell{background:#ffbd53;color:#342335;font-weight:850}
+nav{position:fixed;bottom:22px;right:20px;display:grid;gap:7px}
+footer{display:none}
+#meter,#loot{position:fixed;left:50%;transform:translateX(-50%);text-align:center}
+#meter{bottom:24px;width:min(340px,45vw);background:#151930ed;padding:14px;border-radius:16px}
+progress{display:block;width:100%;height:12px;accent-color:#ffa836;margin:7px 0}
+#loot{top:23%;font-size:21px;text-shadow:0 2px 5px #321}
+dialog{width:min(410px,84vw);color:#fff8e8;box-shadow:0 20px 65px #10102088;touch-action:pan-y;max-height:82dvh}
+dialog::backdrop{background:#110e22aa}
+dialog button{background:#333b54;width:100%;margin-top:7px;text-align:left}
+dialog span{float:right;color:#ffce84}
+#close{float:right;width:auto;margin:0}
+h2{margin:6px 0}
+#goal{color:#c9d0e4;line-height:1.5}
+#help{font-size:12px;color:#dadbef}
+@media(pointer:coarse),(max-width:740px){
+ #pad{display:block;left:10px;bottom:15px}
+ header,#score,button{font-size:13px;padding:10px}
+ header{left:8px;top:8px}#score{right:8px;top:8px}
+ nav{right:8px;bottom:12px}
+ #meter{bottom:158px;width:80vw;padding:8px;font-size:12px}
+ #loot{top:20%;font-size:16px}
+}
+@media(max-height:500px){#meter{bottom:10px;width:38vw}#loot{top:8%}}
 </style>
-<header><small>ПЕРЕВАЛ 01</small>Сосновая долина</header>
-<div id="score">◆ 0 / 5</div><footer>Мышь — обзор · Колесо — зум · WASD — идти · Shift — бег · Esc — курсор</footer>
+<header><small>ЯНТАРНЫЙ МАЯК</small><div id="stage"></div></header>
+<div id="score"></div>
 <div id="pad"><i></i></div>
+<div id="loot"></div>
+<section id="meter"><div id="zone"></div><progress id="bar"></progress><div id="help"></div></section>
+<nav><button id="shop">Мастерская · E</button><button id="sell"></button><button id="dig">Копать · Пробел</button></nav>
+<dialog id="panel">
+<button id="close">✕</button><small>СОСНОВАЯ ДОЛИНА</small><h2>Мастерская</h2>
+<div id="wallet"></div><p id="goal"></p><div id="goods"></div>
+<p id="save"></p>
+</dialog>
 <script src="three.min.js"></script><script src="hero.js"></script><script src="game.js"></script></html>

@@ -127,14 +127,26 @@ function createHero(T,scene){
   for(let j=0;j<3;j++)part(foot,0x585559,0,.069-j*.008,.091+j*.024,.058,.005,.007)
   limbs.push({arm,elbow,leg,knee,foot,s})
  }
+ const tool=joint(limbs[0].elbow,0,-.34,0)
+ part(tool,0x8b4a28,0,.1,0,.026,1.22,.026,new T.CylinderGeometry(1,1,1,12))
+ part(tool,black,0,.72,0,.19,.05,.05,new T.BoxGeometry())
+ const blade=part(tool,0x9badc8,0,-.63,0,.14,.2,.035)
+ part(tool,0x475066,0,-.46,0,.035,.12,.04)
+ const sack=part(chest,0x93522d,0,.35,-.27,.235,.28,.13)
+ part(chest,0xbd7940,0,.43,-.34,.223,.117,.088)
+ part(chest,0xfac15a,0,.36,-.42,.045,.044,.016,new T.BoxGeometry())
+ for(const side of [-1,1])line(chest,0x593326,.029,[[side*.16,.39,-.31],[side*.21,.69,0],[side*.21,.51,.22],[side*.25,.24,.21],[side*.17,.17,-.25]])
  const shadow=part(root,0x241d32,0,.045,0,.53,.008,.39)
  shadow.material.transparent=true
  shadow.material.opacity=.32
  let phase=0,weight=0
- return function animate(pos,dx,dz,dt,t){
+ return function animate(pos,dx,dz,dt,t,swing,facing,level,bag){
   root.position.set(pos.x,0,pos.z)
   const travel=Math.hypot(dx,dz)
-  if(travel){
+  blade.material.color.setHex([0x98a6ba,0xe39763,0x89deee,0xffc24d,0x9efce6][Math.min(4,Math.floor(level/3))])
+  sack.scale.x=.235+.004*bag
+  if(facing!==null)body.rotation.y=facing
+  else if(travel){
    const angle=Math.atan2(dx,dz)-body.rotation.y
    body.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*(1-Math.exp(-15*dt))
   }
@@ -145,16 +157,17 @@ function createHero(T,scene){
   body.position.y=.88+.027*stride*stride
   chest.scale.y=1+.006*breath
   chest.scale.z=1+.012*breath
-  chest.rotation.set(.022+weight*.072,.095*stride,.027*Math.cos(phase)*weight)
+  chest.rotation.set(.45*swing+.022+weight*.072,.095*stride,.027*Math.cos(phase)*weight)
   head.rotation.set(-chest.rotation.x+.024*Math.sin(t*1.7),.17*Math.sin(t*1.16)*(1-weight)-.064*stride,.025*Math.sin(t*.8))
   const blink=Math.min(1,Math.abs((t+1.6)%3.73-1.865)*11)
   for(const eye of eyes)eye.scale.y=.035+.965*blink
   for(const {arm,elbow,leg,knee,foot,s} of limbs){
+   tool.rotation.x=-.84+.77*swing
    const lift=Math.max(0,s*Math.cos(phase))*weight
    leg.rotation.x=s*stride*.57-.32*lift
    knee.rotation.x=.05+.85*lift
    foot.rotation.x=-leg.rotation.x-knee.rotation.x+.32*lift
-   arm.rotation.x=.12-s*stride*.44+.024*breath
+   arm.rotation.x=-.12*swing+.12-s*stride*.44+.024*breath
    elbow.rotation.x=-.25-weight*.38+.12*s*stride
   }
  }
