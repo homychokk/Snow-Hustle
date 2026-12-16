@@ -157,12 +157,18 @@ function restoreFinds() {
   for (const [index, item] of state.waiting) showFind(index, item, false)
 }
 function collectPending() {
-  while (state.count < capacity() && state.waiting.length) {
-    const [index, item] = state.waiting.shift()
+  if (state.count >= capacity()) return
+  for (let n = state.waiting.length - 1; n >= 0 && state.count < capacity(); n--) {
+    const [index, item] = state.waiting[n]
+    if (dist(tiles[index]) > (state.ride >= 0 ? 1.9 : 1.35)) continue
+    state.waiting.splice(n, 1)
     scene.remove(loose.get(index))
     loose.delete(index)
     state.count++
     state.stock[item]++
     state.found++
+    tone(730)
+    message('Подобрано · ' + items[item][0])
+    save()
   }
 }

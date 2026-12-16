@@ -616,3 +616,84 @@ dialog::backdrop {
   height: 100%;
   background: #ffd385;
 }
+#wallet {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+}
+#use {
+  position: absolute;
+  right: 24px;
+  bottom: 112px;
+  border-color: #77efe7;
+  background: #10303cf5;
+  color: #abfff2;
+}
+.routes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0;
+}
+.routes button {
+  flex: auto;
+  font-size: 13px;
+  padding: 9px;
+}
+.contract,
+.receipt {
+  border: 1px solid #e7b25070;
+  background: #ffb04211;
+  padding: 12px;
+  border-radius: 10px;
+  color: var(--gold);
+  margin: 12px 0;
+}
+.receipt {
+  color: var(--ice);
+}
+@media (max-width: 720px), (pointer: coarse) {
+  #use {
+    right: 10px;
+    bottom: 134px;
+    max-width: 47vw;
+    padding: 9px;
+    font-size: 12px;
+  }
+  #wallet {
+    padding: 7px;
+    font-size: 12px;
+  }
+}
+#direction:not(:empty)::before {
+  content: '';
+  display: inline-block;
+  vertical-align: -2px;
+  margin-right: 7px;
+  width: 13px;
+  height: 16px;
+  clip-path: polygon(50% 0, 100% 100%, 50% 77%, 0 100%);
+  background: var(--gold);
+  transform: rotate(var(--bearing, 0rad));
+}
+#scoop {
+  transition: none;
+}
+#scoop.motor {
+  background: var(--ice);
+  color: var(--ink);
+}
+@media (max-width: 460px) {
+  .row button {
+    font-size: 12px;
+    padding: 10px;
+  }
+  .row {
+    font-size: 14px;
+  }
+  .row small {
+    font-size: 12px;
+  }
+}

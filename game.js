@@ -51,15 +51,21 @@ function fresh() {
     speed: 0,
     waiting: [],
     tokens: [],
+    ride: -1,
+    owned: [false, false],
+    locations: vehicleSpots(),
+    order: 0,
+    delivered: 0,
+    storage: items.map(() => 0),
     stock: items.map(() => 0),
     count: 0,
     earned: 0,
     found: 0,
     seconds: 0,
     z: 1.25,
-    x: 0,
+    x: 0.24,
     yaw: 0,
-    pitch: -0.39,
+    pitch: -0.56,
     shift: 1,
   }
 }
@@ -69,7 +75,7 @@ let state = fresh(),
 try {
   const data = JSON.parse(localStorage.getItem(saveKey))
   if (data?.snow?.length === tiles.length && data?.stock?.length === items.length) {
-    state = data
+    state = { ...fresh(), ...data }
     state.waiting ??= []
     state.tokens ??= []
     resume = true
@@ -211,6 +217,7 @@ function clearInput() {
   stick.firstElementChild.style.transform = ''
 }
 function modal(type) {
+  if ((type === 'shop' || type === 'trader') && !nearService(type)) return
   clearInput()
   tab = type
   if (document.pointerLockElement) document.exitPointerLock()
@@ -225,25 +232,40 @@ function closeMenu() {
   tab = ''
   clearInput()
 }
-function sell() {
-  if (!state.count) return
-  const value = total()
-  state.coins += value
+let receipt = '',
+  fleetTab = false
+function quote(item = null) {
+  const offer = state.stock.map((n, i) => (item === null || item === i ? n : 0))
+  const order = orders[state.order]
+  const premium = order && state.delivered + offer[order[0]] >= order[1] ? order[2] : 0
+  return { offer, premium, value: premium + offer.reduce((v, n, i) => v + n * items[i][1], 0) }
+}
+function sell(item = null) {
+  if (!nearService('trader') || tab !== 'trader' || !state.count) return
+  const { offer, premium, value } = quote(item)
+  if (!value) return
+  const order = orders[state.order]
+  if (order) {
+    state.delivered += offer[order[0]]
+    if (premium) {
+      state.delivered = 0
+      state.order++
+    }
+  }
   state.earned += value
-  state.count = 0
-  state.stock.fill(0)
-  collectPending()
+  state.coins += value
+  offer.forEach((n, i) => {
+    state.stock[i] -= n
+    state.count -= n
+  })
+  receipt = 'Получено ' + value + ' ₽' + (premium ? ' · в том числе премия ' + premium + ' ₽' : '')
   chime()
   save()
-  if (menu.open) renderMenu()
-  message('Продано на ' + value + ' ₽')
+  renderMenu()
 }
 function renderMenu() {
   const content = $('content')
   content.replaceChildren()
-  $('tabs').hidden = !['shop', 'bag'].includes(tab)
-  $('tabShop').classList.toggle('active', tab === 'shop')
-  $('tabBag').classList.toggle('active', tab === 'bag')
   $('back').hidden = tab === 'ending' || tab === 'reset'
   function add(tag, text, css = '') {
     const el = document.createElement(tag)
@@ -269,10 +291,11 @@ function renderMenu() {
     const tag = document.createElement(click ? 'button' : 'b')
     tag.textContent = price == null ? 'Макс.' : price + ' ₽'
     if (click) {
-      tag.disabled = price == null || state.coins < price
+      tag.disabled = price == null || (tab === 'shop' && state.coins < price)
       tag.onclick = click
     }
     el.append(info, tag)
+    return tag
   }
   if (tab === 'letters') {
     add('h2', 'Почта перевала · ' + lettersFound() + ' / 5')
@@ -285,49 +308,121 @@ function renderMenu() {
       add('p', state.snow[mailCells[i].index] ? 'Ещё под снегом' : story)
     })
     button('В рюкзак', () => modal('bag'))
-  } else if (tab === 'bag' || tab === 'shop') {
+  } else if (['bag', 'shop', 'trader'].includes(tab)) {
+    add('h2', tab === 'bag' ? 'Рюкзак' : services[tab].person)
+
     add('div', 'Баланс  ' + state.coins + ' ₽    •    Рюкзак  ' + state.count + ' / ' + capacity(), 'balance')
-    if (state.waiting.length)
-      add('small', 'На дороге ещё ' + state.waiting.length + ' шт. После продажи они займут свободные места.')
+    if (state.waiting.length && tab !== 'shop')
+      add('small', 'На дороге ещё ' + state.waiting.length + ' шт. Освободи место и вернись за ними.')
     if (tab === 'shop') {
+      const tabs = add('div', '')
+      tabs.id = 'tabs'
+      for (const [id, text] of [
+        [false, 'Снаряжение'],
+        [true, 'Техника'],
+      ]) {
+        tabs.append(
+          button(
+            text,
+            () => {
+              fleetTab = id
+              renderMenu()
+              menu.scrollTop = 0
+            },
+            false,
+          ),
+        )
+        tabs.lastElementChild.classList.toggle('active', fleetTab === id)
+      }
+      if (fleetTab) {
+        shopFleet(row, button, add)
+        button('К работе', closeMenu)
+        return
+      }
+
       for (const [key, name, prices, desc] of shopList) {
         const n = state[key],
           price = prices[n]
         row(name + ' · ' + (n + 1), desc(n) + (price ? ' → ' + desc(n + 1) : ''), price, () => {
-          if (state.coins < price || price == null) return
+          if (!nearService('shop') || state.coins < price || price == null || state[key] !== n) return
           state.coins -= price
           state[key]++
           if (key === 'energy') {
             energy = maxEnergy()
             exhausted = false
           }
-          if (key === 'bag') collectPending()
+          message(name + ' · уровень ' + (n + 2))
           chime()
           save()
           renderMenu()
         })
       }
     } else {
-      button('Почта перевала · ' + lettersFound() + ' / 5', () => modal('letters'))
+      if (tab === 'trader' && receipt) add('p', receipt, 'receipt')
+      add('div', contract(), 'contract')
+      if (tab === 'bag') button('Почта перевала · ' + lettersFound() + ' / 5', () => modal('letters'))
       if (!state.count)
         add(
           'p',
-          'Пока пусто. В сугробах попадаются банки, цепи, провода и другие находки. Скупщик принимает их по радио.',
+          tab === 'trader'
+            ? '«Приноси всё, что откопаешь. За заказ доплачу, даже если сдашь его по частям».'
+            : 'Пока пусто. В снегу попадаются банки, цепи, провода и другие находки. Борис ждёт на базе.',
         )
       state.stock.forEach((n, i) => {
-        if (n) row(items[i][0] + ' × ' + n, items[i][1] + ' ₽ за шт.', n * items[i][1])
+        if (!n) return
+        const title = items[i][0] + ' × ' + n
+        const caption = items[i][1] + ' ₽ за шт.'
+        if (tab === 'bag') row(title, caption, n * items[i][1])
+        else {
+          const { value, premium } = quote(i)
+          const btn = row(title, caption + (premium ? ' · премия +' + premium + ' ₽' : ''), value, () =>
+            sell(i),
+          )
+          btn.textContent = 'Сдать · ' + value + ' ₽'
+        }
       })
-      add(
-        'p',
-        'Оплата за уборку поступает сразу. Когда рюкзак полон, находки остаются на дороге. Заберёшь их автоматически, как только освободишь место.',
-      )
+      if (tab === 'trader') {
+        const { value, premium } = quote()
+        button(
+          'Продать всё за ' + value + ' ₽' + (premium ? ' · с премией' : ''),
+          () => sell(),
+          true,
+        ).disabled = !state.count
+        if (state.storage.some(Boolean))
+          button('Забрать со склада в рюкзак', () => {
+            if (!nearService('trader')) return
+            for (let i = 0; i < items.length; i++) {
+              const n = Math.min(capacity() - state.count, state.storage[i])
+              state.stock[i] += n
+              state.count += n
+              state.storage[i] -= n
+            }
+            save()
+            renderMenu()
+          }).disabled = state.count >= capacity()
+      } else {
+        add(
+          'p',
+          'За уборку платят сразу. Вещи из рюкзака покупает Борис на базе. Премии за заказ начисляются при продаже.',
+        )
+        button('Путь к Борису · Барахолка', () => navigation('trader'))
+        button('Путь к Вере · Мастерская', () => navigation('shop'))
+      }
     }
-    button('Продать всё за ' + total() + ' ₽', sell, true).disabled = !state.count
     button('Вернуться к уборке', closeMenu)
   } else if (tab === 'map') {
     const currentYard = yardAt(Math.sign(state.x), -state.z)
     const z = currentYard && Math.abs(state.x) > 3 ? stages[yards.indexOf(currentYard)].zone : zone()
     add('h2', z.name)
+    const nav = add('div', '', 'routes')
+    for (const [key, place] of Object.entries(services)) {
+      const btn = button(place.name + ' · ' + Math.ceil(dist(place)) + ' м', () => navigation(key))
+      nav.append(btn)
+    }
+    machines.forEach((v, i) => {
+      if (state.owned[i] && state.ride !== i) nav.append(button(v.name, () => navigation(i)))
+    })
+    if (route !== null) nav.append(button('Убрать маршрут', () => navigation(null)))
     const y = yards[z.i]
     add(
       'p',
@@ -387,13 +482,13 @@ function renderMenu() {
     add('h2', 'Смена на паузе')
     add(
       'p',
-      'Расчисти 85% каждого участка и включи сигнал справа. За все 100% полагается премия. Бег не тратит силы. Убирай снег на ходу и собирай жетоны во дворах. Карта покажет, где их искать.',
+      'Расчисти 85% каждого участка и включи сигнал справа. За все 100% полагается премия. Бег не тратит силы. Целься точкой в снег. Мастерская и барахолка за стартом. На технике A и D поворачивают, пробел включает и выключает уборку.',
     )
     add(
       'p',
       touch
-        ? 'Слева — движение, справа — обзор. Рюкзак и мастерская вверху справа.'
-        : 'WASD — движение, Shift — бег, ЛКМ или пробел — уборка. Мышь — обзор, стрелки — поворот. I — рюкзак, R — продать, E — мастерская, P — пауза.',
+        ? 'Слева — движение, справа — обзор. Нажми название участка, чтобы проложить путь на базу.'
+        : 'WASD — движение, Shift — бег, ЛКМ или пробел — уборка. Мышь — обзор, стрелки — поворот. I — рюкзак, E — разговор, посадка или выход. M — маршрут на базу, P — пауза.',
     )
     button('Продолжить', closeMenu, true)
     button('Карта участка · M', () => modal('map'))
@@ -448,16 +543,27 @@ function renderMenu() {
       'p',
       'Плотность снега в следующую смену ×' +
         Math.min(8, state.shift + 1) +
-        '. Улучшения и деньги сохранятся. Оставшиеся находки скупщик выкупит автоматически.',
+        '. Улучшения и деньги сохранятся. Рюкзак и техника остаются у тебя. Вещи с дороги будут на складе у Бориса.',
     )
     button(
       'Следующая смена с улучшениями',
       () => {
         const old = state
         state = fresh()
-        for (const key of ['power', 'width', 'energy', 'bag', 'speed', 'coins']) state[key] = old[key]
-        state.coins += old.waiting.reduce((a, [, i]) => a + items[i][1], 0)
-        state.coins += old.stock.reduce((a, n, i) => a + n * items[i][1], 0)
+        for (const key of [
+          'power',
+          'width',
+          'energy',
+          'bag',
+          'speed',
+          'coins',
+          'owned',
+          'stock',
+          'count',
+          'storage',
+        ])
+          state[key] = old[key]
+        for (const [, i] of old.waiting) state.storage[i]++
         state.shift = old.shift + 1
         state.snow = tiles.map((cell) => hardness(cell))
         begin()
@@ -468,12 +574,10 @@ function renderMenu() {
   }
 }
 $('back').onclick = closeMenu
+$('use').onclick = interact
 $('mission').onclick = () => modal('map')
-$('work').onclick = () => modal('shop')
 $('inventory').onclick = () => modal('bag')
 $('pause').onclick = () => modal('pause')
-$('tabShop').onclick = () => modal('shop')
-$('tabBag').onclick = () => modal('bag')
 menu.oncancel = (e) => {
   e.preventDefault()
   closeMenu()
@@ -492,6 +596,9 @@ function begin() {
   $('hud').hidden = false
   clearInput()
   train.visible = false
+  route = null
+  running = false
+  receipt = ''
   energy = maxEnergy()
   rest = delay = phase = 0
   exhausted = false
@@ -530,7 +637,7 @@ onkeydown = (e) => {
   if (menu.open) {
     if (
       !e.repeat &&
-      ((e.code === 'KeyE' && tab === 'shop') ||
+      ((e.code === 'KeyE' && ['shop', 'trader'].includes(tab)) ||
         (e.code === 'KeyI' && tab === 'bag') ||
         (e.code === 'KeyM' && tab === 'map') ||
         e.code === 'KeyP')
@@ -540,13 +647,15 @@ onkeydown = (e) => {
   }
   if (!active()) return
   if (!e.repeat) {
-    if (e.code === 'KeyE') return modal('shop')
+    if (e.code === 'KeyE') return interact()
     if (e.code === 'KeyI') return modal('bag')
     if (e.code === 'KeyP' || e.code === 'Escape') return modal('pause')
     if (e.code === 'KeyF' && atSignal) return activate()
-    if (e.code === 'KeyR') sell()
     if (e.code === 'KeyM') return modal('map')
-    if (e.code === 'Space') queued = true
+    if (e.code === 'Space') {
+      if (state.ride >= 0) running = !running
+      else queued = true
+    }
   }
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
   keys.add(e.code)
@@ -569,7 +678,10 @@ canvas.oncontextmenu = (e) => e.preventDefault()
 canvas.onpointerdown = (e) => {
   if (!active()) return
   if (e.pointerType === 'mouse') {
-    if (e.button === 0) holding = queued = true
+    if (e.button === 0) {
+      if (state.ride >= 0) running = !running
+      else holding = queued = true
+    }
     if (!document.pointerLockElement) canvas.requestPointerLock?.()?.catch(() => {})
   }
   look = { id: e.pointerId, x: e.clientX, y: e.clientY }
@@ -577,6 +689,10 @@ canvas.onpointerdown = (e) => {
 }
 $('scoop').onpointerdown = (e) => {
   if (!active()) return
+  if (state.ride >= 0) {
+    running = !running
+    return
+  }
   digId = e.pointerId
   holding = queued = true
   e.currentTarget.setPointerCapture(digId)
@@ -666,27 +782,21 @@ function film(dt) {
     modal('ending')
   }
 }
+// Intersect the actual deformed mesh under the centre pixel; never snap to another cell.
+const shovelRay = new T.Raycaster(),
+  crosshair = new T.Vector2()
+shovelRay.far = 3.75
 function nearby() {
-  let best = null,
-    score = Infinity
-  const reach = clamp(1.43 / Math.tan(Math.max(0.1, -state.pitch)), 0.42, 2.3)
-  const sin = Math.sin(state.yaw),
-    cos = Math.cos(state.yaw)
-  if (state.pitch > 0.25) return null
-  for (const cell of tiles) {
-    if (cell.zone.i > state.stage || !state.snow[cell.index]) continue
-    const dx = cell.x - state.x,
-      dz = cell.z - state.z
-    const forward = -sin * dx - cos * dz,
-      side = cos * dx - sin * dz
-    if (forward < -0.42 || dx * dx + dz * dz > 8.4 || Math.abs(side) > 1.27) continue
-    const s = (forward - reach) ** 2 + side * side * 1.5 + (cell.zone.i === state.stage ? 0 : 10)
-    if (s < score) {
-      best = cell
-      score = s
-    }
-  }
-  return best
+  if (state.pitch >= 0) return null
+  camera.updateMatrixWorld()
+  shovelRay.setFromCamera(crosshair, camera)
+  const hit = shovelRay.intersectObject(surface, false)[0]
+  if (!hit || hit.point.y <= 0.003) return null
+  const x = Math.floor(hit.point.x + 3),
+    row = Math.floor(-hit.point.z)
+  if (x < 0 || x >= width || row < 0 || row >= end) return null
+  const cell = tiles[row * width + x]
+  return cell.zone.i <= state.stage && state.snow[cell.index] > 0 ? cell : null
 }
 function reward(cell) {
   const k = cell.zone.i,
@@ -723,12 +833,18 @@ function reward(cell) {
 }
 function dig(cell) {
   const r = area()
+  const affected = cell.zone.cells.filter(
+    (c) => state.snow[c.index] && (c.x - cell.x) ** 2 + (c.z - cell.z) ** 2 <= r * r,
+  )
+  clearPatch(affected, force[state.power], duration(), false)
+}
+function clearPatch(cells, power, interval, machine) {
+  if (!cells.length) return
   let cash = 0,
     loot = [],
     done = 0
-  for (const c of cell.zone.cells) {
-    if (!state.snow[c.index] || (c.x - cell.x) ** 2 + (c.z - cell.z) ** 2 > r * r) continue
-    state.snow[c.index] = Math.max(0, state.snow[c.index] - force[state.power])
+  for (const c of cells) {
+    state.snow[c.index] = Math.max(0, state.snow[c.index] - power)
     if (!state.snow[c.index]) {
       done++
       const { base, pick } = reward(c)
@@ -736,21 +852,25 @@ function dig(cell) {
       if (pick) loot.push(pick)
     }
   }
-  reshape(-cell.z - r - 1.5, -cell.z + r + 1.5)
-  throwSnow(cell, state.yaw)
-  crunch(0.89)
-  energy = Math.max(0, energy - cost())
-  rest = 0.83
-  if (energy < cost()) exhausted = true
-  delay = duration()
+  const distances = cells.map((c) => -c.z)
+  reshape(Math.min(...distances) - 1.5, Math.max(...distances) + 1.5)
+  throwSnow(cells[Math.floor(cells.length / 2)], state.yaw)
+  crunch(machine ? 0.48 : 0.89)
+  if (!machine) {
+    energy = Math.max(0, energy - cost())
+    rest = 0.83
+    if (energy < cost()) exhausted = true
+  }
+  delay = interval
   if (done) {
-    if (cleared(cell.zone) === cell.zone.cells.length) {
-      const bonus = [70, 200, 450, 900, 2000][cell.zone.i]
-      state.coins += bonus
-      state.earned += bonus
-      chime()
-      radio('Идеальная уборка! Участок очищен полностью. Начислено ещё ' + bonus + ' ₽.')
-    }
+    for (const cell of new Set(cells.map((c) => c.zone)))
+      if (cleared(cell) === cell.cells.length) {
+        const bonus = [70, 200, 450, 900, 2000][cell.i]
+        state.coins += bonus
+        state.earned += bonus
+        chime()
+        radio('Идеальная уборка! Участок очищен полностью. Начислено ещё ' + bonus + ' ₽.')
+      }
     tone(loot.length ? 880 : 480, 0.13)
     message(
       '+' +
@@ -779,8 +899,8 @@ function guide(point, label) {
   const dx = point.x - state.x,
     dz = point.z - state.z
   const angle = Math.atan2(dx, -dz) + state.yaw
-  const arrow = '↑↗→↘↓↙←↖'[((Math.round((angle * 4) / PI) % 8) + 8) % 8]
-  return arrow + '  ' + label + '  ·  ' + Math.ceil(Math.hypot(dx, dz)) + ' м'
+  $('direction').style.setProperty('--bearing', angle + 'rad')
+  return label + '  ·  ' + Math.ceil(Math.hypot(dx, dz)) + ' м'
 }
 function activate() {
   if (!active() || !atSignal) return
@@ -833,7 +953,7 @@ function hud(z, done, ready) {
   $('action').textContent = exhausted
     ? 'Передышка…'
     : state.count === capacity()
-      ? 'Рюкзак полон · ' + (touch ? 'Открой сумку' : 'R — продать')
+      ? 'Рюкзак полон · к Борису на базу'
       : atSignal
         ? ''
         : ready
@@ -845,11 +965,13 @@ function hud(z, done, ready) {
               ' ×'
             : yard
               ? 'Жетоны · ' + state.tokens.length + ' / 15'
-              : 'Подойди к снегу'
+              : 'Наведи точку на снег'
 }
 function canStand(x, z) {
   const y = yardAt(Math.sign(x), -z, 0.32)
-  if (Math.abs(x) > (y ? y.edge - 0.32 : 2.85)) return false
+  if (Math.abs(x) > (z >= 3.35 ? 6.65 : y ? y.edge - 0.32 : 2.85)) return false
+  if (state.locations.some((p, i) => i !== state.ride && Math.hypot(x - p.x, z - p.z) < (i ? 1.24 : 0.78)))
+    return false
   if (signals.some((sig) => Math.hypot(x - sig.x, z - sig.z) < 0.39)) return false
   return !obstacles.some((o) => Math.abs(x - o.x) < o.hw && Math.abs(z - o.z) < o.hd)
 }
@@ -859,7 +981,7 @@ function movePlayer(dx, dz, limit) {
   for (let i = 0; i < n; i++) {
     const x = state.x + dx / n
     if (canStand(x, state.z)) state.x = x
-    const z = clamp(state.z + dz / n, -limit + 0.06, 3.2)
+    const z = clamp(state.z + dz / n, -limit + 0.06, 12.92)
     if (canStand(state.x, z)) state.z = z
   }
 }
@@ -876,7 +998,7 @@ function collectTokens() {
     save()
   })
 }
-let eyeHeight = 1.6
+let eyeHeight = 1.58
 function play(dt, t) {
   const z = zone()
   state.seconds += dt
@@ -890,34 +1012,44 @@ function play(dt, t) {
   rotate((key('ArrowRight') - key('ArrowLeft')) * dt * 650, (key('ArrowDown') - key('ArrowUp')) * dt * 440)
   const dx = key('KeyD') - key('KeyA') + joyX,
     dz = key('KeyS') - key('KeyW') + joyY
-  const moving = Math.min(1, Math.hypot(dx, dz)),
+  const driving = state.ride >= 0
+  if (driving) state.yaw -= dx * dt * 2.3
+  const strafe = driving ? 0 : dx
+  const moving = Math.min(1, Math.hypot(strafe, dz)),
     working = holding || keys.has('Space')
   // Instant start and stop. Neither the terrain nor the shovel changes speed.
   const sprint = key('ShiftLeft') || key('ShiftRight') || Math.hypot(joyX, joyY) > 0.96
   const speed = sprint ? 9 : 5.6
-  const step = (speed * dt) / Math.max(1, Math.hypot(dx, dz))
+  const step = (speed * dt) / Math.max(1, Math.hypot(strafe, dz))
   const c = Math.cos(state.yaw),
     s = Math.sin(state.yaw)
-  movePlayer((dx * c + dz * s) * step, (dz * c - dx * s) * step, z.end)
+  movePlayer((strafe * c + dz * s) * step, (dz * c - strafe * s) * step, z.end)
   collectTokens()
   const last = walk
   walk += speed * dt * moving * 1.85
-  if (Math.floor(walk / PI) !== Math.floor(last / PI)) crunch(0.18)
+  if (state.ride < 0 && Math.floor(walk / PI) !== Math.floor(last / PI)) crunch(0.18)
   rest -= dt
   delay = Math.max(0, delay - dt)
   if (rest <= 0) energy = Math.min(maxEnergy(), energy + dt * (23 + state.energy * 4))
   if (energy >= maxEnergy() * 0.54) exhausted = false
-  aimed = nearby()
-  if (!delay && aimed && (working || queued) && !exhausted && energy >= cost()) {
+  collectPending()
+  const mounted = state.ride >= 0
+  eyeHeight +=
+    ((mounted ? (state.ride ? 2.12 : 1.53) : 1.58) +
+      Math.max(0, snowHeight(state.x, state.z)) * 0.77 -
+      eyeHeight) *
+    (1 - Math.exp(-dt * 9))
+  camera.position.set(state.x, eyeHeight + 0.008 * moving * Math.sin(walk * 2), state.z)
+  camera.rotation.set(state.pitch, state.yaw, 0, 'YXZ')
+  aimed = mounted ? null : nearby()
+  if (mounted) {
+    if (running && !delay) plow()
+  } else if (!delay && aimed && (working || queued) && !exhausted && energy >= cost()) {
     dig(aimed)
-    if (!state.snow[aimed.index]) aimed = nearby()
+    if (!state.snow[aimed.index]) aimed = null
   }
   queued = false
   phase = delay ? Math.max(0, 1 - delay / duration()) : 0
-  mark(aimed, area())
-  eyeHeight += (1.58 + Math.max(0, snowHeight(state.x, state.z)) * 0.77 - eyeHeight) * (1 - Math.exp(-dt * 9))
-  camera.position.set(state.x, eyeHeight + 0.008 * moving * Math.sin(walk * 2), state.z)
-  camera.rotation.set(state.pitch + 0.009 * Math.sin(phase * 2 * PI), state.yaw, 0, 'YXZ')
   const done = cleared(z),
     ready = done >= z.goal
   hud(z, done, ready)
@@ -928,6 +1060,7 @@ function play(dt, t) {
   if (atSignal)
     $('task').textContent =
       done === z.cells.length ? 'Участок полностью очищен' : 'Включи сигнал или дочисти до 100%'
+  baseHud()
   return moving
 }
 reshape()
@@ -950,6 +1083,7 @@ function draw() {
     }
   }
   let moving = 0
+  engineFrame()
   if (menu.open) {
     requestAnimationFrame(draw)
     return
@@ -957,16 +1091,18 @@ function draw() {
   if (mode === 'title') {
     camera.position.set(-1.66, 1.57, 3.12)
     camera.rotation.set(0.045, -0.074 + 0.048 * Math.sin(t * 0.19), 0, 'YXZ')
-    aim.visible = false
   } else if (mode === 'film') {
-    aim.visible = false
     film(dt)
   } else if (active()) moving = play(dt, t)
+  updateBase(t)
   worldFrame(dt, t)
   if (!menu.open) floatFinds(dt, t)
   renderer.clear()
   renderer.render(scene, camera)
-  if (mode === 'play') drawGear(phase, walk, moving, t)
+  if (mode === 'play') {
+    if (state.ride >= 0) drawVehicle(moving, t)
+    else if (state.z < 3) drawGear(phase, walk, moving, t)
+  }
   requestAnimationFrame(draw)
 }
 draw()

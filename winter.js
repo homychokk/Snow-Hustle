@@ -36,11 +36,16 @@ const stages = [
     'Улица Фонарей',
     8,
     2,
-    'На связи Лена, диспетчер. Держи кнопку уборки и иди по улице. Расчисти 85% и включи сигнал справа.',
+    'Наведи точку на снег и удерживай уборку. За спиной база с мастерской и барахолкой. Карта покажет путь.',
   ],
-  ['Лесопилка', 11, 4, 'Связь есть! Лесопилку засыпало за ночь. Продай находки в рюкзаке и усиль лопату.'],
+  [
+    'Лесопилка',
+    11,
+    4,
+    'Связь есть! Лесопилку засыпало за ночь. Вера открыла доступ к «Вихрю». Продай находки Борису на базе.',
+  ],
   ['Сосновый мост', 14, 8, 'Свет на мосту включён. Дальше наст плотнее. Следи за силами и делай передышки.'],
-  ['Радиовышка', 17, 15, 'Слышу машиниста. Пассажиры уже на подходе, осталось запитать станцию.'],
+  ['Радиовышка', 17, 15, 'Вера подготовила «Буран»! Запитай станцию, пока пассажиры на подходе.'],
   ['Платформа № 7', 20, 27, 'Последний участок. Освободи подход к платформе и дай поезду зелёный свет.'],
 ]
 const width = 6,
@@ -340,7 +345,7 @@ function obstruct(x, z, w, d) {
 }
 for (const s of [-1, 1]) {
   for (let j = 0; j < 175; j++) fir(s * (13 + random() * 31), 18 - random() * 116, 5 + random() * 16)
-  for (let j = -4; j <= end; j++) {
+  for (let j = -3; j <= end; j++) {
     if (yardAt(s, j + 0.01)) continue
     add(
       'rock',
@@ -655,6 +660,7 @@ function reshape(from = 0, to = end) {
   }
   snowColor.needsUpdate = snowPos.needsUpdate = true
   snowGeo.computeVertexNormals()
+  snowGeo.computeBoundingSphere()
 }
 const flakes = new Float32Array(1350 * 3)
 for (let i = 0; i < flakes.length; i++) flakes[i] = (random() - 0.5) * 26
@@ -693,21 +699,6 @@ const mailMark = mesh(
   0,
 )
 glow(mailMark, 0, 0.04, 0, 0xffc226, 1.03)
-const aim = new T.Group()
-scene.add(aim)
-for (let j = 0; j < 36; j++) {
-  const m = box(aim, 0, 0, 0, 0.086, 0.021, 0.039, 0xffdb7a, true)
-  m.rotation.y = (-j * PI) / 18 - PI / 2
-}
-function mark(cell, r) {
-  aim.visible = !!cell
-  if (!cell) return
-  aim.children.forEach((m, j) => {
-    const x = cell.x + r * Math.cos((j * PI) / 18),
-      z = cell.z + r * Math.sin((j * PI) / 18)
-    m.position.set(x, Math.max(0.045, snowHeight(x, z) + 0.034), z)
-  })
-}
 const chunks = Array.from({ length: 36 }, () => {
   const m = mesh(scene, shapes.rock, new T.MeshLambertMaterial({ color: 0xf1f8ff }), 0, 0, 0)
   m.visible = false

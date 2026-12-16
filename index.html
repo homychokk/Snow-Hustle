@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0a1729" />
     <link rel="icon" href="data:," />
     <title>Белая смена · Последний рейс</title>
-    <link rel="stylesheet" href="snow.css" />
+    <link rel="stylesheet" href="snow.css?v=snow3" />
   </head>
   <body>
     <canvas id="view"></canvas>
@@ -22,9 +22,10 @@
         <button id="inventory" class="glass">
           <span data-icon="bag"></span><b id="load"></b><kbd>I</kbd>
         </button>
-        <button id="work" class="glass"><span data-icon="coin"></span><b id="money"></b><kbd>E</kbd></button>
+        <div id="wallet" class="glass"><span data-icon="coin"></span><b id="money"></b></div>
         <button id="pause" class="glass" aria-label="Пауза"><span data-icon="pause"></span></button>
       </div>
+      <button id="use" hidden><span id="useText"></span><kbd>E</kbd></button>
       <div id="reticle"></div>
       <div id="toast"></div>
       <div id="radio" class="glass" hidden>
@@ -43,11 +44,13 @@
         </div>
         <div id="action"></div>
         <div id="keyboard">
-          WASD　идти　 /　Shift　бег　 /　E　мастерская　 /　I　рюкзак　 /　M　карта　 /　P　пауза
+          WASD　идти　 /　Shift　бег　 /　E　действие　 /　I　рюкзак　 /　M　карта　 /　P　пауза
         </div>
       </div>
       <div id="stick"><i></i></div>
-      <button id="scoop" class="primary"><span data-icon="spade"></span>Чистить</button>
+      <button id="scoop" class="primary">
+        <span data-icon="spade"></span><span id="toolName">Чистить</span>
+      </button>
     </main>
     <section id="cover">
       <div class="intro">
@@ -68,13 +71,14 @@
         <div class="label">Северная линия &nbsp; / &nbsp; 147</div>
         <button id="back" aria-label="Закрыть">✕</button>
       </div>
-      <div id="tabs"><button id="tabShop">Мастерская</button><button id="tabBag">Рюкзак</button></div>
+
       <div id="content"></div>
       <div id="saved"></div>
     </dialog>
     <script src="three.min.js"></script>
-    <script src="winter.js?v=snow2"></script>
-    <script src="gear.js?v=snow2"></script>
-    <script src="game.js?v=snow2"></script>
+    <script src="winter.js?v=snow3"></script>
+    <script src="gear.js?v=snow3"></script>
+    <script src="depot.js?v=snow3"></script>
+    <script src="game.js?v=snow3"></script>
   </body>
 </html>
