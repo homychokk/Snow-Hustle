@@ -236,7 +236,7 @@ function pool(x, z, r, color) {
   pools.push({ x, z })
 }
 function lamp(s, z) {
-  const x = s * 3.42
+  const x = s * (yardAt(s, -z)?.edge ?? 3.42)
   B(x, 2, z, 0.12, 4, 0.12, steel)
   B(x, 0.39, z, 0.32, 0.86, 0.32, steel)
   B(x, 0.8, z, 0.33, 0.06, 0.33, 0xd99948)
@@ -323,9 +323,25 @@ for (let i = 0; i < 52; i++) {
   add('cone', x, 2, z, 22, h, 24, 0x54698b, 0.12, a)
   add('cone', x, h * 0.13 + 2, z, 12, h * 0.76, 16, snow, 0.12, a)
 }
+// Distances run north from the first road tile. The same bounds drive scenery, movement and map.
+const yards = [
+  { name: 'Ярмарка', side: 1, start: 0, end: 6, edge: 10, pay: 10 },
+  { name: 'Каток', side: -1, start: 9, end: 18, edge: 12, pay: 22 },
+  { name: 'Смотровая', side: 1, start: 21, end: 30, edge: 9, pay: 42 },
+  { name: 'Антенный двор', side: -1, start: 36, end: 48, edge: 12, pay: 80 },
+  { name: 'Грузовой парк', side: 1, start: 51, end: 66, edge: 13, pay: 150 },
+]
+function yardAt(side, distance, margin = 0) {
+  return yards.find((y) => y.side === side && distance >= y.start + margin && distance <= y.end - margin)
+}
+const obstacles = []
+function obstruct(x, z, w, d) {
+  obstacles.push({ x, z, hw: w / 2 + 0.25, hd: d / 2 + 0.25 })
+}
 for (const s of [-1, 1]) {
   for (let j = 0; j < 175; j++) fir(s * (13 + random() * 31), 18 - random() * 116, 5 + random() * 16)
   for (let j = -4; j <= end; j++) {
+    if (yardAt(s, j + 0.01)) continue
     add(
       'rock',
       s * (3.65 + random() * 0.4),
@@ -347,19 +363,21 @@ for (const s of [-1, 1]) {
   }
   for (const j of [-1, 11, 25, 37, 51, 64]) lamp(s, -j)
   for (let j = 19; j < 33; j += 2) {
+    if (yardAt(s, j)) continue
     fir(s * (6 + random() * 4), -j, 8 + random() * 5)
     B(s * 3.2, 2, -j, 0.24, 4, 0.24, steel)
     B(s * 3.2, 4, -j - 1, 0.27, 0.19, 2.04, steel)
     B(s * 3.2, 2, -j - 1, 0.16, 4.38, 0.16, steel, 0, 0, 0.47)
   }
-  for (const j of [4, 9, 17, 35, 44, 58, 68]) fir(s * (4.6 + random()), -j, 5 + random() * 5)
+  for (const j of [4, 9, 17, 35, 44, 58, 68])
+    if (!yardAt(s, j, -1)) fir(s * (4.6 + random()), -j, 5 + random() * 5)
 }
 house(-8, -1, 6, 5.3, 6, 0xa83f28)
-house(8.1, -7, 6.3, 3.4, 7, 0x8e3a2c)
-house(-9.5, -13, 7, 3.8, 8, 0x9b633f)
+house(14, -6, 6.3, 3.4, 7, 0x8e3a2c)
+house(-16, -13, 7, 3.8, 8, 0x9b633f)
 house(8, -39, 6, 4, 8, 0x3b6869)
 house(-9, -54, 7, 5.1, 9, 0x91372e)
-house(9, -60, 7, 3.6, 9, 0x855249)
+house(17, -60, 7, 3.6, 9, 0x855249)
 house(-7, -end - 10, 10, 5.3, 6, 0xa1412a)
 for (const s of [-1, 1]) {
   B(15 * s, 0.07, -end - 1, 26, 0.32, 2.95, 0x49566c)
@@ -379,13 +397,13 @@ for (let i = 0; i < 10; i++) {
   const y = i * 2,
     w = 2.2 - i * 0.17
   for (const s of [-1, 1]) {
-    B(-7 + w * s, y + 1, -41, 0.16, 2.2, 0.16, i % 2 ? 0xd13924 : snow, 0.08 * s)
-    B(-7, y + 1, -41, 0.12, Math.hypot(2, w * 2), 0.12, steel, s * Math.atan(w))
+    B(-15 + w * s, y + 1, -41, 0.16, 2.2, 0.16, i % 2 ? 0xd13924 : snow, 0.08 * s)
+    B(-15, y + 1, -41, 0.12, Math.hypot(2, w * 2), 0.12, steel, s * Math.atan(w))
   }
-  B(-7, y, -41, w * 2, 0.12, 0.18, steel)
+  B(-15, y, -41, w * 2, 0.12, 0.18, steel)
 }
-glow(scene, -7, 20, -41, 0xff3223, 5)
-L(-7, 20, -41, 0.35, 0.35, 0.35, 0xff3622)
+glow(scene, -15, 20, -41, 0xff3223, 5)
+L(-15, 20, -41, 0.35, 0.35, 0.35, 0xff3622)
 for (let j = 0; j <= end; j += 10) {
   for (let n = 0; n <= 24; n++) {
     const x = (n - 12) * 0.28,
@@ -396,7 +414,11 @@ for (let j = 0; j <= end; j += 10) {
       glow(scene, x, y - 0.1, -j + 0.05, 0xffaa45, 0.89)
     }
   }
-  for (const s of [-1, 1]) B(s * 3.42, 2.45, -j, 0.12, 5, 0.12, wood)
+  for (const s of [-1, 1]) {
+    const edge = yardAt(s, j)?.edge ?? 3.42
+    B(s * edge, 2.45, -j, 0.12, 5, 0.12, wood)
+    if (edge > 3.42) B((s * (edge + 3.4)) / 2, 4.9, -j, edge - 3.4, 0.034, 0.034, steel)
+  }
 }
 function sign(text, x, y, z, w, h) {
   const map = texture(768, 160, (c) => {
@@ -427,6 +449,126 @@ const signals = stages.map(({ zone }, i) => {
 sign('СТАНЦИЯ   •   147', 0, 4.6, -end + 0.2, 4, 0.83)
 for (const z of [-end - 3.8, -end - 5.4]) B(0, 0.1, z, 120, 0.22, 0.15, steel)
 for (let j = -50; j < 50; j++) B(j, 0, -end - 4.6, 0.28, 0.12, 2.4, wood)
+const trail = []
+const coinShape = new T.CylinderGeometry(0.26, 0.26, 0.073, 24)
+coinShape.rotateX(PI / 2)
+for (const [i, yard] of yards.entries()) {
+  const { side: s, start: a, end: b, edge: w, name } = yard
+  const mid = -(a + b) / 2,
+    run = b - a
+  // Fences wrap around the outer edges, leaving the whole street side open.
+  for (const z of [-a, -b]) {
+    for (const h of [0.42, 0.88]) B((s * (w + 3)) / 2, h, z, w - 3, 0.13, 0.13, wood)
+    B((s * (w + 3)) / 2, 0.98, z, w - 3, 0.08, 0.17, snow)
+    for (let u = 3; u < w; u += 2) B(s * u, 0.54, z, 0.16, 1.12, 0.16, wood)
+  }
+  for (const h of [0.42, 0.88]) B(s * w, h, mid, 0.13, 0.13, run, wood)
+  B(s * w, 0.98, mid, 0.17, 0.08, run, snow)
+  for (let d = a; d <= b; d += 3) {
+    B(s * w, 0.68, -d, 0.22, 1.45, 0.22, steel)
+    L(s * w, 1.53, -d, 0.25, 0.27, 0.25, amber)
+    glow(scene, s * w, 1.55, -d, 0xffab55, 2)
+  }
+  B(s * 4.55, 1.51, -b, 0.16, 3.15, 0.16, wood)
+  sign(name.toUpperCase(), s * 4.55, 2.6, -b + 0.11, 2.92, 0.63)
+  // A trail of three brass tokens leads out into each side area and back.
+  for (const [u, v] of [
+    [4.55, 0.18],
+    [w - 1.65, 0.5],
+    [4.55, 0.82],
+  ]) {
+    const m = mesh(
+      scene,
+      coinShape,
+      new T.MeshStandardMaterial({ color: 0xffaf28, emissive: 0xa85804 }),
+      s * u,
+      1,
+      -a - run * v,
+    )
+    for (const q of [-1, 1]) box(m, 0, 0, q * 0.041, 0.185, 0.185, 0.012, 0xffef9b, true).rotation.z = PI / 4
+    glow(m, 0, 0, 0, 0xffa427, 1.45)
+    trail.push({ m, yard })
+  }
+}
+function booth(x, z, tint) {
+  B(x, 0.48, z, 2.3, 1.08, 1.43, wood)
+  B(x, 1.05, z, 2.55, 0.13, 1.55, 0xca8653)
+  for (const q of [-1, 1]) {
+    B(x + q * 1.06, 1.65, z, 0.12, 1.65, 0.12, wood)
+    B(x + q * 0.52, 1.32, z, 0.58, 0.43, 0.58, tint)
+  }
+  for (let k = -4; k <= 4; k++) {
+    B(x + k * 0.31, 2.37, z, 0.31, 0.21, 2.04, k % 2 ? tint : snow)
+    L(x + k * 0.31, 2.19, z + 0.94, 0.12, 0.16, 0.11, amber)
+  }
+  glow(scene, x, 2.08, z + 0.47, 0xff9a37, 3.1)
+  obstruct(x, z, 2.4, 1.6)
+}
+booth(6, -3.25, 0xd93a32)
+booth(9, -5, 0x128980)
+for (let j = 0; j <= 20; j++) {
+  const x = 3.5 + j * 0.32,
+    y = 3.44 + 0.012 * (j - 10) ** 2
+  B(x, y, -2, 0.34, 0.026, 0.035, steel, (j - 10) * 0.075)
+  if (j % 2 === 0) {
+    L(x, y - 0.12, -2, 0.13, 0.19, 0.13, j % 4 ? 0xff9a56 : 0x77ffed)
+    glow(scene, x, y - 0.16, -2 + 0.09, 0xffb55f, 1.15)
+  }
+}
+// An ice rink, timber observation deck, antenna service yard and freight stacks.
+const ice = mesh(
+  scene,
+  new T.PlaneGeometry(8.9, 8.9),
+  new T.MeshPhongMaterial({ color: 0x83cbed, specular: 0x9ddcff, shininess: 12 }),
+  -7.5,
+  -0.032,
+  -13.5,
+)
+ice.rotation.x = -PI / 2
+for (const z of [-16.5, -10.5, -13.5]) {
+  B(-7.5, -0.019, z, 8.81, 0.007, 0.072, 0x9e394b)
+}
+for (const [x, z, r] of [
+  [-7.5, -13.5, 1.47],
+  [-10, -11, 0.72],
+  [-5, -11, 0.72],
+  [-10, -16, 0.72],
+  [-5, -16, 0.72],
+]) {
+  const ring = mesh(
+    scene,
+    new T.RingGeometry(r - 0.055, r, 48),
+    new T.MeshBasicMaterial({ color: 0xc95153 }),
+    x,
+    -0.011,
+    z,
+  )
+  ring.rotation.x = -PI / 2
+}
+for (let i = 0; i < 36; i++) B(6, -0.05, -21.125 - i * 0.25, 6, 0.085, 0.239, i % 2 ? 0x97674b : 0x885e4a)
+for (const z of [-23, -28]) {
+  B(9, 1.07, z, 0.17, 2.18, 0.17, steel)
+  B(9, 2.14, z, 0.85, 0.35, 0.48, 0x497487)
+  L(8.57, 2.14, z, 0.05, 0.24, 0.31, 0x84e5ff)
+}
+for (const z of [-38, -45]) {
+  B(-6, 0.74, z, 2.1, 1.62, 1.34, 0x315a72)
+  B(-6, 1.6, z, 2.19, 0.12, 1.41, snow)
+  for (let k = 0; k < 5; k++) L(-5.4, 0.49 + k * 0.18, z + 0.69, 0.72, 0.057, 0.04, 0x58ffc9)
+  obstruct(-6, z, 2.1, 1.34)
+}
+for (const [x, z, tint] of [
+  [7.1, -55, 0xbd4b2e],
+  [9, -62, 0x217479],
+  [12, -54, 0xcc8320],
+]) {
+  B(x, 1.06, z, 2.5, 2.22, 4, tint)
+  for (let j = 0; j < 10; j++) B(x, 1.07, z - 1.8 + j * 0.4, 2.6, 2.05, 0.11, tint)
+  B(x, 2.24, z, 2.68, 0.18, 4.14, snow)
+  for (const q of [-1, 1]) B(x + q * 0.59, 1, z + 2.03, 0.075, 1.95, 0.06, steel)
+  obstruct(x, z, 2.6, 4)
+}
+
 for (const [kind, items] of Object.entries(groups)) {
   const mat = kind === 'lit' ? new T.MeshBasicMaterial() : new T.MeshLambertMaterial()
   const batch = new T.InstancedMesh(shapes[kind], mat, items.length)
@@ -467,6 +609,7 @@ const surface = mesh(
 const wave = (x, z) =>
   0.51 + 0.078 * Math.sin(x * 2 + z * 0.7) + 0.052 * Math.cos(3 * z - x) + 0.025 * Math.sin(7 * x + z * 3)
 function snowHeight(x, z) {
+  if (Math.abs(x) > 3) return 0
   const u = x + 2.5,
     v = -z - 0.5,
     a = Math.floor(u),
@@ -479,6 +622,7 @@ function snowHeight(x, z) {
     return (state.snow[cell.index] / hardness(cell)) ** 0.68 * (1 + cell.zone.i * 0.15)
   }
   return (
+    (yardAt(Math.sign(x), -z) ? 1 - T.MathUtils.smoothstep(Math.abs(x), 2.6, 3) : 1) *
     wave(x, z) *
     ((1 - fz) * ((1 - fx) * sample(a, b) + fx * sample(a + 1, b)) +
       fz * ((1 - fx) * sample(a, b + 1) + fx * sample(a + 1, b + 1)))
@@ -652,6 +796,11 @@ function worldFrame(dt, t) {
     torch.position.copy(camera.position)
     torch.target.position.set(0, -0.17, -1).applyQuaternion(camera.quaternion).add(camera.position)
   }
+  trail.forEach(({ m }, j) => {
+    m.visible = mode !== 'film' && !state.tokens.includes(j)
+    m.position.y = 0.95 + 0.12 * Math.sin(t * 3 + j)
+    m.rotation.y = t * 2 + j
+  })
   sky.position.copy(camera.position)
   starfield.position.copy(camera.position)
   sky.material.uniforms.time.value = t

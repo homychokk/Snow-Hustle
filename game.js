@@ -50,6 +50,7 @@ function fresh() {
     bag: 0,
     speed: 0,
     waiting: [],
+    tokens: [],
     stock: items.map(() => 0),
     count: 0,
     earned: 0,
@@ -70,6 +71,7 @@ try {
   if (data?.snow?.length === tiles.length && data?.stock?.length === items.length) {
     state = data
     state.waiting ??= []
+    state.tokens ??= []
     resume = true
   }
 } catch {
@@ -323,31 +325,69 @@ function renderMenu() {
     button('Продать всё за ' + total() + ' ₽', sell, true).disabled = !state.count
     button('Вернуться к уборке', closeMenu)
   } else if (tab === 'map') {
-    const z = zone()
+    const currentYard = yardAt(Math.sign(state.x), -state.z)
+    const z = currentYard && Math.abs(state.x) > 3 ? stages[yards.indexOf(currentYard)].zone : zone()
     add('h2', z.name)
-    add('p', 'Схема от старта до сигнала. Светлые клетки ещё под снегом. Бирюзовые уже очищены.')
+    const y = yards[z.i]
+    add(
+      'p',
+      y.name +
+        ' ' +
+        (y.side > 0 ? 'справа' : 'слева') +
+        ' по пути к сигналу. Жетон приносит ' +
+        y.pay +
+        ' ₽. Собрано ' +
+        state.tokens.length +
+        ' из 15.',
+    )
+
     const grid = add('div', '', 'map')
+    const startX = y.side < 0 ? -y.edge : -3
+    const cols = y.edge + 3
+    grid.style.gridTemplateColumns = 'repeat(' + cols + ',1fr)'
+    grid.style.width = 'min(100%,' + cols * 2.95 + 'vh)'
     for (let i = z.end - 1; i >= z.start; i--)
-      for (let x = 0; x < 6; x++) {
-        const tile = tiles[i * 6 + x],
-          m = document.createElement('div')
-        m.style.opacity = state.snow[tile.index] ? 1 : 0.62
-        m.style.background = state.snow[tile.index] ? '#d2e6f7' : '#39beb5'
-        if (x === Math.floor(state.x + 3) && i === Math.floor(-state.z)) m.textContent = '▲'
-        else if (tile === mailCells[z.i] && state.snow[tile.index]) m.textContent = '★'
-        else if (x === 5 && i === z.end - 1) m.textContent = '🔴'
+      for (let j = startX; j < startX + cols; j++) {
+        const m = document.createElement('div')
         grid.append(m)
+        const tile = j >= -3 && j < 3 ? tiles[i * 6 + j + 3] : null
+        if (tile) {
+          m.style.background = state.snow[tile.index] ? '#d2e6f7' : '#39beb5'
+          if (tile === mailCells[z.i] && state.snow[tile.index]) m.textContent = '★'
+          if (j === 2 && i === z.end - 1) m.textContent = '🔴'
+        } else if (i >= y.start && i < y.end) {
+          m.style.background = canStand(j + 0.5, -i - 0.5) ? '#6e9db5' : '#263b4d'
+          if (
+            trail.some(
+              ({ m }, n) =>
+                !state.tokens.includes(n) &&
+                Math.floor(m.position.x) === j &&
+                Math.floor(-m.position.z) === i,
+            )
+          ) {
+            m.textContent = '◆'
+            m.style.color = '#ffdc63'
+          }
+        }
+        if (j === Math.floor(state.x) && i === Math.max(0, Math.floor(-state.z))) {
+          m.textContent = '▲'
+          m.style.background = '#fff1a6'
+        }
       }
     add(
       'p',
-      'Расчищено ' + cleared(z) + ' из ' + z.goal + ' м². Сигнал справа вверху. Звезда отмечает письмо.',
+      'Расчищено ' +
+        cleared(z) +
+        ' из ' +
+        z.goal +
+        ' м². Светлые клетки под снегом. ★ — письмо, ◆ — жетон, ▲ — ты.',
     )
     button('Продолжить', closeMenu, true)
   } else if (tab === 'pause') {
     add('h2', 'Смена на паузе')
     add(
       'p',
-      'Расчисти 85% каждого участка и включи сигнал справа. За все 100% полагается премия. Удерживай кнопку уборки, поворачивайся к снегу и двигайся медленно. После передышки силы вернутся.',
+      'Расчисти 85% каждого участка и включи сигнал справа. За все 100% полагается премия. Бег не тратит силы. Убирай снег на ходу и собирай жетоны во дворах. Карта покажет, где их искать.',
     )
     add(
       'p',
@@ -763,7 +803,8 @@ function finishZone() {
 function hud(z, done, ready) {
   const pct = Math.floor((100 * done) / z.cells.length)
   $('number').textContent = 'Участок  0' + (state.stage + 1) + ' / 05'
-  $('place').textContent = z.name
+  const yard = Math.abs(state.x) > 3 && yardAt(Math.sign(state.x), -state.z)
+  $('place').textContent = yard ? yard.name : z.name
   $('progress').style.width = pct + '%'
   $('percent').textContent = pct + '%'
   $('task').textContent = ready
@@ -780,6 +821,15 @@ function hud(z, done, ready) {
     : !aimed
       ? guide(nearestSnow(z), 'Сугроб')
       : ''
+  if (yard) {
+    const remaining = trail.filter((coin, i) => coin.yard === yard && !state.tokens.includes(i))
+    $('task').textContent = 'Жетоны во дворе · ' + (3 - remaining.length) + ' / 3'
+    if (remaining.length) {
+      const distanceTo = ({ m }) => Math.hypot(m.position.x - state.x, m.position.z - state.z)
+      const target = remaining.sort((a, b) => distanceTo(a) - distanceTo(b))[0]
+      $('direction').textContent = guide(target.m.position, 'Жетон')
+    }
+  }
   $('action').textContent = exhausted
     ? 'Передышка…'
     : state.count === capacity()
@@ -793,7 +843,38 @@ function hud(z, done, ready) {
               '  ·  ' +
               Math.ceil(state.snow[aimed.index] / force[state.power]) +
               ' ×'
-            : 'Подойди к снегу'
+            : yard
+              ? 'Жетоны · ' + state.tokens.length + ' / 15'
+              : 'Подойди к снегу'
+}
+function canStand(x, z) {
+  const y = yardAt(Math.sign(x), -z, 0.32)
+  if (Math.abs(x) > (y ? y.edge - 0.32 : 2.85)) return false
+  if (signals.some((sig) => Math.hypot(x - sig.x, z - sig.z) < 0.39)) return false
+  return !obstacles.some((o) => Math.abs(x - o.x) < o.hw && Math.abs(z - o.z) < o.hd)
+}
+function movePlayer(dx, dz, limit) {
+  // Short axis-separated steps preserve sliding past corners at low frame rates.
+  const n = Math.ceil(Math.hypot(dx, dz) / 0.12)
+  for (let i = 0; i < n; i++) {
+    const x = state.x + dx / n
+    if (canStand(x, state.z)) state.x = x
+    const z = clamp(state.z + dz / n, -limit + 0.06, 3.2)
+    if (canStand(state.x, z)) state.z = z
+  }
+}
+function collectTokens() {
+  trail.forEach(({ m, yard }, i) => {
+    if (state.tokens.includes(i) || Math.hypot(state.x - m.position.x, state.z - m.position.z) > 0.84) return
+    state.tokens.push(i)
+    state.coins += yard.pay
+    state.earned += yard.pay
+    m.visible = false
+    tone(780, 0.15)
+    tone(1170, 0.21, 0.08)
+    message(yard.name + '  ·  +' + yard.pay + ' ₽  ·  ' + state.tokens.length + '/15')
+    save()
+  })
 }
 let eyeHeight = 1.6
 function play(dt, t) {
@@ -811,28 +892,16 @@ function play(dt, t) {
     dz = key('KeyS') - key('KeyW') + joyY
   const moving = Math.min(1, Math.hypot(dx, dz)),
     working = holding || keys.has('Space')
-  const sprint = (key('ShiftLeft') || key('ShiftRight')) && moving && !exhausted && !working
-  const speed = (sprint ? 5.65 : working ? 1.55 : 3.45) / (1 + snowHeight(state.x, state.z) * 0.68)
-  if (sprint) {
-    energy = Math.max(0, energy - 17 * dt)
-    rest = 0.75
-    if (energy < cost()) exhausted = true
-  }
+  // Instant start and stop. Neither the terrain nor the shovel changes speed.
+  const sprint = key('ShiftLeft') || key('ShiftRight') || Math.hypot(joyX, joyY) > 0.96
+  const speed = sprint ? 9 : 5.6
   const step = (speed * dt) / Math.max(1, Math.hypot(dx, dz))
   const c = Math.cos(state.yaw),
     s = Math.sin(state.yaw)
-  const nx = clamp(state.x + (dx * c + dz * s) * step, -2.8, 2.8)
-  const nz = clamp(state.z + (dz * c - dx * s) * step, -z.end + 0.06, 3.2)
-  if (!signals.some((sig) => Math.hypot(nx - sig.x, nz - sig.z) < 0.39)) {
-    state.x = nx
-    state.z = nz
-  } else {
-    // Slide along signal poles instead of trapping the player diagonally.
-    if (!signals.some((sig) => Math.hypot(nx - sig.x, state.z - sig.z) < 0.39)) state.x = nx
-    if (!signals.some((sig) => Math.hypot(state.x - sig.x, nz - sig.z) < 0.39)) state.z = nz
-  }
+  movePlayer((dx * c + dz * s) * step, (dz * c - dx * s) * step, z.end)
+  collectTokens()
   const last = walk
-  walk += speed * dt * moving * 2.85
+  walk += speed * dt * moving * 1.85
   if (Math.floor(walk / PI) !== Math.floor(last / PI)) crunch(0.18)
   rest -= dt
   delay = Math.max(0, delay - dt)
@@ -847,13 +916,8 @@ function play(dt, t) {
   phase = delay ? Math.max(0, 1 - delay / duration()) : 0
   mark(aimed, area())
   eyeHeight += (1.58 + Math.max(0, snowHeight(state.x, state.z)) * 0.77 - eyeHeight) * (1 - Math.exp(-dt * 9))
-  camera.position.set(state.x, eyeHeight + 0.026 * moving * Math.sin(walk * 2), state.z)
-  camera.rotation.set(
-    state.pitch + 0.009 * Math.sin(phase * 2 * PI),
-    state.yaw,
-    0.008 * moving * Math.sin(walk),
-    'YXZ',
-  )
+  camera.position.set(state.x, eyeHeight + 0.008 * moving * Math.sin(walk * 2), state.z)
+  camera.rotation.set(state.pitch + 0.009 * Math.sin(phase * 2 * PI), state.yaw, 0, 'YXZ')
   const done = cleared(z),
     ready = done >= z.goal
   hud(z, done, ready)
