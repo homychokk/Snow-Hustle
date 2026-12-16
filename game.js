@@ -109,15 +109,15 @@ const gems=[[0,0],[-7,-2.6],[6.5,-12],[18,0],[-17,15]].map(([x,z])=>{
  gem.add(new T.LineSegments(new T.EdgesGeometry(gem.geometry),new T.LineBasicMaterial({color:0xffffff})))
  gem.position.set(x,1,z);scene.add(gem);return gem
 })
-const keys=new Set(),p=camera.position,pad=document.querySelector('#pad'),hint=document.querySelector('footer')
+const keys=new Set(),p=new T.Vector3(),pad=document.querySelector('#pad'),hint=document.querySelector('footer')
 p.set(0,1.65,8)
-let yaw=0,pitch=0,joyX=0,joyY=0,look,stick,count=0
+let yaw=0,pitch=-.23,joyX=0,joyY=0,look,stick,count=0
 if(getComputedStyle(pad).display==='block')hint.textContent='Слева — ходьба, справа — обзор'
 onkeydown=e=>keys.add(e.code)
 onkeyup=e=>keys.delete(e.code)
 function rotate(dx,dy){
  yaw-=dx*.003
- pitch=T.MathUtils.clamp(pitch-dy*.003,-1.45,1.45)
+ pitch=T.MathUtils.clamp(pitch-dy*.003,-1.15,.18)
 }
 canvas.onpointerdown=e=>{
  if(e.pointerType==='mouse')canvas.requestPointerLock?.()
@@ -147,16 +147,40 @@ document.onpointerlockchange=()=>{hint.hidden=!!document.pointerLockElement;look
 function free(x,z){
  return Math.max(Math.abs(x),Math.abs(z))<31&&!walls.some(([a,b,w,d])=>Math.abs(x-a)<w&&Math.abs(z-b)<d)
 }
+const animateHero=createHero(T,scene)
+const target=new T.Vector3(),back=new T.Vector3()
+let distance=4
+function follow(dt){
+ target.set(p.x,1.36,p.z)
+ back.set(0,0,1).applyEuler(camera.rotation)
+ let limit=4.1
+ // Pull the camera forward before it reaches a wall or tree.
+ for(const [x,z,w,d] of walls){
+  const a=(x-w+.12-p.x)/(back.x||1e-9),b=(x+w-.12-p.x)/(back.x||1e-9)
+  const c=(z-d+.12-p.z)/(back.z||1e-9),e=(z+d-.12-p.z)/(back.z||1e-9)
+  const near=Math.max(Math.min(a,b),Math.min(c,e))
+  if(near>0 && near<Math.min(Math.max(a,b),Math.max(c,e)))limit=Math.min(limit,near)
+ }
+ distance=Math.min(limit,distance+dt*6)
+ if(distance<1.6){
+  back.y+=(1.6-distance)*.95/Math.max(distance,.01)
+ }
+ camera.position.copy(target).addScaledVector(back,distance)
+ camera.lookAt(target)
+}
 const clock=new T.Clock()
 function draw(){
  const dt=Math.min(.05,clock.getDelta()),t=clock.elapsedTime
  const x=joyX+keys.has('KeyD')-keys.has('KeyA'),z=joyY+keys.has('KeyS')-keys.has('KeyW')
  const speed=dt*(keys.has('ShiftLeft')?8:4)/Math.max(1,Math.hypot(x,z))
  const dx=speed*(x*Math.cos(yaw)+z*Math.sin(yaw)),dz=speed*(z*Math.cos(yaw)-x*Math.sin(yaw))
+ const oldX=p.x,oldZ=p.z
  if(free(p.x+dx,p.z))p.x+=dx
  if(free(p.x,p.z+dz))p.z+=dz
  camera.rotation.set(pitch,yaw,0,'YXZ')
- sky.position.copy(p)
+ animateHero(p,p.x-oldX,p.z-oldZ,dt,t)
+ follow(dt)
+ sky.position.copy(camera.position)
  for(const gem of gems){
  if(!gem.visible)continue
  gem.rotation.y=t*1.6
