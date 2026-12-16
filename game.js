@@ -1,372 +1,908 @@
-const T=THREE, scene=new T.Scene(), camera=new T.PerspectiveCamera(72,1,.05,180)
-const renderer=new T.WebGLRenderer({antialias:true})
-const canvas=renderer.domElement
-document.body.append(canvas)
-function resize(){
- renderer.setPixelRatio(Math.min(devicePixelRatio,1.6))
- renderer.setSize(innerWidth,innerHeight)
- camera.aspect=innerWidth/innerHeight
- camera.updateProjectionMatrix()
+'use strict'
+const icons = {
+  bag: 'M6 9V7a6 6 0 0112 0v2M5 7h14l2 13H3L5 7zm2 7h10v6H7z',
+  coin: 'M21 12a9 9 0 11-18 0 9 9 0 0118 0zM12 7l4 5-4 5-4-5z',
+  pause: 'M8 5v14M16 5v14',
+  bolt: 'M14 2L4 14h7l-1 8 10-13h-7z',
+  spade: 'M15 3l6 6-2 2-5-1-1-5zM14 10l-6 6m-2-4 6 6-3 3-7 1 1-7z',
 }
-onresize=resize
-resize()
-scene.fog=new T.FogExp2(0xffbb95,.024)
-scene.background=new T.Color(0xffbc92)
-const sky=new T.Mesh(new T.SphereGeometry(130,48,32),new T.ShaderMaterial({
- side:T.BackSide,vertexShader:'varying float h;void main(){h=position.y/130.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
- fragmentShader:'varying float h;void main(){gl_FragColor=vec4(mix(vec3(1.,.75,.56),mix(vec3(.94,.48,.54),vec3(.21,.22,.48),smoothstep(.18,.75,h)),smoothstep(.0,.32,h)),1.);}'
-}))
-scene.add(sky,new T.HemisphereLight(0xffedf5,0xc28b98,1.65))
-const sun=new T.DirectionalLight(0xffda94,2)
-sun.position.set(-20,17,-12)
-scene.add(sun)
-const disc=new T.Mesh(new T.SphereGeometry(6,40,24),new T.MeshBasicMaterial({color:0xfff6bd,fog:false}))
-disc.position.set(-29,19,-88)
-scene.add(disc)
-let seed=920
-function rand(){seed=seed*16807%2147483647;return seed/2147483647}
-const shapes={box:new T.BoxGeometry(),cone:new T.ConeGeometry(1,1,7),rock:new T.DodecahedronGeometry(),circle:new T.CylinderGeometry(1,1,.01,16)}
-const batches={},walls=[]
-function add(type,x,y,z,w,h,d,color,angle=0){
- const obj=new T.Object3D()
- obj.position.set(x,y,z)
- obj.scale.set(w,h,d)
- obj.rotation.y=angle
- obj.updateMatrix()
- ;(batches[type]??=[]).push([obj.matrix,color])
-}
-function box(...args){add('box',...args)}
-function block(x,z,w,d){walls.push([x,z,w/2+.32,d/2+.32])}
-function patch(x,z,w,d,color,y=.012){add('circle',x,y,z,w,1,d,color)}
-box(0,-.52,0,110,1,110,0x697b55)
-for(let i=0;i<50;i++){
- const a=i*2.4,r=54+rand()*19
- add('cone',Math.sin(a)*r,3,Math.cos(a)*r,14,18+rand()*31,16,0x544e77,a)
-}
-for(let i=0;i<460;i++){
- const x=rand()*70-35,z=rand()*70-35
- patch(x,z,rand()*3,rand()*2,i%2?0x78844e:0x61744a,rand()*.009)
-}
-box(0,0,0,3.8,.05,64,0xbf865f)
-box(0,0,0,64,.048,3.8,0xbf865f)
-patch(0,0,5,5,0xcb9366,.031)
-const wood=0x613838
-function cabin(x,z){
- block(x,z,6,5)
- box(x,1.55,z,6,3.1,5,0xb85a3b)
- for(let i=0;i<10;i++)box(x,i*.3,z+2.52,6,.035,.06,wood)
- box(x,1.1,z+2.58,1.25,2.2,.15,wood)
- for(const s of [-1,1]){
-  const X=x+s*1.9
-  box(X,1.65,z+2.6,1.38,1.35,.15,wood)
-  box(X,1.65,z+2.7,1.14,1.11,.1,0xffcb55)
-  box(X,1.65,z+2.77,.08,1.15,.06,wood)
-  box(X,1.65,z+2.77,1.18,.08,.06,wood)
- }
- for(let j=0;j<12;j++)box(x,3.1+j*.16,z,7-j*.51,.18,6-j*.42,0x34304a)
- box(x+1.9,4.35,z, .68,2,.75,wood)
-}
-cabin(-7,-6);cabin(8,7);cabin(-17,11);cabin(19,-17)
-for(const x of [5,8])for(const z of [-14,-17]){
- box(x,4,z,.38,8,.38,wood);block(x,z,.38,.38)
-}
-for(let i=1;i<=4;i++)box(6.5,i*2,-15.5,3.55,.18,3.55,wood)
-box(6.5,9,-15.5,4,2,4,0xffbc47)
-for(let x=4.5;x<=8.5;x++)box(x,9,-13.45,.14,2,.16,wood)
-add('cone',6.5,11,-15.5,3.9,2.4,3.9,0x743341)
-for(let i=0;i<720;i++){
- const x=rand()*80-40,z=rand()*80-40,h=3+rand()*7
- if(Math.abs(x)<3||Math.abs(z)<3||walls.some(([a,b,w,d])=>Math.abs(x-a)<w+1&&Math.abs(z-b)<d+1))continue
- block(x,z,.42,.42)
- patch(x,z,1.55,1,0x485641)
- box(x,h*.22,z,.42,h*.44,.42,wood)
- for(let j=0;j<3;j++){
-  const r=h*(.24-.045*j)
-  add('cone',x,h*(.45+j*.17),z,r,h*.52,r,[0x174043,0x24584a,0x387454][j])
- }
-}
-for(let i=0;i<2800;i++){
- const x=rand()*60-30,z=rand()*60-30
- if(Math.min(Math.abs(x),Math.abs(z))<2)continue
- add('cone',x,.13,z,.09,.26+rand()*.3,.09,i%9?0x969b47:0xffb051)
-}
-for(let z=-27;z<30;z+=6){
- if(Math.abs(z)<4)continue
- for(const x of [-2.1,2.1]){
- box(x,.8,z,.13,1.6,.13,wood)
- box(x,1.7,z,.32,.5,.32,0xffda64)
- add('cone',x,2.08,z,.35,.3,.35,wood)
- block(x,z,.14,.14)
- }
-}
-for(const [type,items] of Object.entries(batches)){
- const mesh=new T.InstancedMesh(shapes[type],new T.MeshLambertMaterial(),items.length)
- items.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(color))})
- scene.add(mesh)
-}
-const keys=new Set(),p=new T.Vector3(),pad=document.querySelector('#pad')
-p.set(0,1.65,8)
-let yaw=0,pitch=-.36,joyX=0,joyY=0,look,stick
-onkeyup=e=>keys.delete(e.code)
-function rotate(dx,dy){
- yaw-=dx*.003
- pitch=T.MathUtils.clamp(pitch-dy*.003,-1.15,.18)
-}
-canvas.onpointerdown=e=>{
- if(e.pointerType==='mouse' && e.button===0)holding=queued=true
- look={id:e.pointerId,x:e.clientX,y:e.clientY}
- canvas.setPointerCapture(e.pointerId)
-}
-onpointermove=e=>{
- if(document.pointerLockElement===canvas)rotate(e.movementX,e.movementY)
- else if(look?.id===e.pointerId){
- rotate(e.clientX-look.x,e.clientY-look.y)
- look.x=e.clientX;look.y=e.clientY
- }
- if(e.pointerId===stick){
- const r=pad.getBoundingClientRect(),x=e.clientX-r.left-56,y=e.clientY-r.top-56,k=Math.max(36,Math.hypot(x,y))
- joyX=x/k;joyY=y/k
- pad.firstChild.style.transform='translate('+joyX*36+'px,'+joyY*36+'px)'
- }
-}
-pad.onpointerdown=e=>{stick=e.pointerId;pad.setPointerCapture(stick);onpointermove(e)}
-function reset(){stick=null;joyX=joyY=0;pad.firstChild.style.transform=''}
-onpointerup=onpointercancel=e=>{
- if(e.pointerType==="mouse"||e.pointerId===digPointer)holding=false
- if(e.pointerId===stick)reset()
- if(e.pointerId===look?.id)look=null
-}
-onblur=()=>{holding=false;keys.clear();reset();look=null}
-function free(x,z){
- return Math.max(Math.abs(x),Math.abs(z))<31&&!walls.some(([a,b,w,d])=>Math.abs(x-a)<w&&Math.abs(z-b)<d)
-}
-const fill=new T.DirectionalLight(0xfff4e9,.85)
-scene.add(fill)
-const animateHero=createHero(T,scene)
-const target=new T.Vector3(),back=new T.Vector3()
-let distance=3.45,zoom=3.45
-canvas.onwheel=e=>{zoom=T.MathUtils.clamp(zoom+e.deltaY*.002,1.1,5)}
-function follow(dt){
- target.set(p.x,zoom<2?1.36+(2-zoom)*.32:1.36,p.z)
- back.set(0,0,1).applyEuler(camera.rotation)
- let limit=zoom
- // Pull the camera forward before it reaches a wall or tree.
- for(const [x,z,w,d] of walls){
-  const a=(x-w+.12-p.x)/(back.x||1e-9),b=(x+w-.12-p.x)/(back.x||1e-9)
-  const c=(z-d+.12-p.z)/(back.z||1e-9),e=(z+d-.12-p.z)/(back.z||1e-9)
-  const near=Math.max(Math.min(a,b),Math.min(c,e))
-  if(near>0 && near<Math.min(Math.max(a,b),Math.max(c,e)))limit=Math.min(limit,near)
- }
- distance=Math.min(limit,distance+dt*6)
- if(distance<1.6 && limit<zoom){
-  back.y+=(1.6-distance)*.95/Math.max(distance,.01)
- }
- camera.position.copy(target).addScaledVector(back,distance)
- camera.lookAt(target)
- fill.position.copy(camera.position).sub(target).normalize().add(new T.Vector3(.55,.45,0))
-}
-const $=id=>document.getElementById(id)
-const panel=$('panel'),saveKey='amber-valley-1'
-const sites=[
- ['Сосновая смола',0,6.55,0xffbb44,3,5],
- ['Медная жила',-9,0,0xff7138,14,17],
- ['Голубой опал',0,-14,0x55ecff,58,60],
- ['Лунный кварц',19,0,0xe4b2ff,240,215],
- ['Сердце горы',0,25,0xff516d,950,740]
+document
+  .querySelectorAll('[data-icon]')
+  .forEach(
+    (el) => (el.innerHTML = '<svg viewBox="0 0 24 24"><path d="' + icons[el.dataset.icon] + '"/></svg>'),
+  )
+const touch = matchMedia('(pointer:coarse)').matches || innerWidth <= 720
+const saveKey = 'white-shift-v1'
+const letters = [
+  [
+    'Письмо с улицы Фонарей',
+    'Папа, мы оставили свет в окнах. Так ты узнаешь дом, когда будешь проезжать мимо.',
+  ],
+  [
+    'Открытка с лесопилки',
+    'Мастер сберёг доски от старого вокзала. Весной из них сделаем скамейки у перрона.',
+  ],
+  ['Записка с моста', 'Помнишь, как мы считали вагоны? Сегодня мы сами поедем в одном из них.'],
+  ['Листок из радиорубки', 'Лена, если связь пропадёт, я увижу зелёный огонь. До последнего жду у перевала.'],
+  ['Письмо машинисту', 'Папа, я в синем шарфе у седьмой платформы. Когда приедешь, дай два коротких гудка.'],
 ]
-const costs=[85,580,3550,21000,128000]
-const state={coins:0,items:0,value:0,power:0,bag:0,tempo:0,luck:0,stage:0,
- pits:sites.map(()=>({depth:0,hits:0}))}
-try{Object.assign(state,JSON.parse(localStorage.getItem(saveKey)))}catch{}
-function save(){
- try{localStorage.setItem(saveKey,JSON.stringify(state));$('save').textContent='Прогресс сохранён на этом устройстве'}
- catch{$('save').textContent='Браузер не разрешил сохранение'}
-}
-const capacity=()=>8+state.bag*5
-const power=()=>Math.round(1.61**state.power)
-const interval=()=>.55*.88**state.tempo
-const upgrades=[
- ['power','Лопата',14,18,1.83,n=>'Сила '+Math.round(1.61**n)],
- ['bag','Рюкзак',12,28,1.84,n=>8+n*5+' мест'],
- ['tempo','Перчатки',9,55,2.33,n=>(.55*.88**n).toFixed(2)+' с за удар'],
- ['luck','Сито',10,70,2.15,n=>5+n*3+'% на тройную цену']
+const mailCells = stages.map(
+  ({ zone: z }, i) => z.cells[Math.floor((z.cells.length * 0.65) / 6) * 6 + [1, 4, 2, 0, 3][i]],
+)
+const lettersFound = () => mailCells.filter((c) => !state.snow[c.index]).length
+const items = [
+  ['Мятая банка', 7],
+  ['Стеклотара', 10],
+  ['Ржавая цепь', 16],
+  ['Медный провод', 28],
+  ['Сломанный фонарь', 47],
+  ['Старые часы', 95],
+  ['Серебряный жетон', 185],
 ]
-let holding=false,digPointer,swing=0,facing=null,cooldown=0,notice=0,queued=false
-function toast(msg){
- $('loot').textContent=msg
- notice=1.45
-}
-function refresh(){
- $('stage').textContent=state.stage===5?'Маяк горит!':'Маяк  '+state.stage+' / 5'
- $('score').innerHTML='<strong>● '+state.coins+'</strong>　Рюкзак '+state.items+'/'+capacity()
- $('sell').textContent='Продать · '+state.value+' ●'
- $('sell').disabled=!state.items
- $('wallet').textContent='Баланс  ● '+state.coins
- $('goal').textContent=state.stage===5?'Свет вернулся в долину! Теперь можно ставить рекорды глубины.':'Зажги маяк, чтобы путники нашли дорогу домой. '+(state.stage<4?'Следующая залежь — '+sites[state.stage+1][0]+'.':'Осталось установить линзу!')
- $('goods').replaceChildren()
- function offer(label,price,action){
-  const btn=document.createElement('button')
-  btn.innerHTML='<span>'+(price?price+' ●':'Макс.')+'</span>'+label
-  btn.disabled=!price||state.coins<price
-  btn.onclick=()=>{state.coins-=price;action();save();refresh()}
-  $('goods').append(btn)
- }
- if(state.stage<5)offer('Маяк · этап '+(state.stage+1)+'/5',costs[state.stage],()=>{
-  state.stage++
-  panel.close()
-  toast(state.stage===5?'Маяк зажжён!':'Открыто · '+sites[state.stage][0])
- })
- for(const [key,title,max,base,factor,desc] of upgrades){
-  const n=state[key],price=n<max?Math.round(base*factor**n):0
-  offer(title+' · ур. '+(n+1)+'<br>'+desc(n)+(price?' → '+desc(n+1):''),price,()=>state[key]++)
- }
-}
-function sell(){
- if(!state.items)return
- toast('+'+state.value+' монет')
- state.coins+=state.value
- state.items=state.value=0
- refresh();save()
-}
-function shop(){
- if(panel.open)return panel.close()
- holding=queued=false
- keys.clear();reset();look=null
- refresh();panel.showModal()
-}
-$('sell').onclick=sell
-$('shop').onclick=shop
-$('close').onclick=()=>panel.close()
-$('dig').onpointerdown=e=>{
- digPointer=e.pointerId
- e.currentTarget.setPointerCapture(digPointer)
- holding=queued=true
-}
-$('dig').oncontextmenu=e=>e.preventDefault()
-onkeydown=e=>{
- if(e.code==='KeyE'&&!e.repeat)return shop()
- if(panel.open)return
- if(e.code==='KeyR'&&!e.repeat)sell()
- if(e.code==='Space'){e.preventDefault();if(!e.repeat)queued=true}
- keys.add(e.code)
-}
-function object(parent,geometry,color,x,y,z,glow=false){
- const mat=glow?new T.MeshBasicMaterial({color}):new T.MeshStandardMaterial({color})
- const m=new T.Mesh(geometry,mat)
- m.position.set(x,y,z);parent.add(m);return m
-}
-const beacon=new T.Group()
-scene.add(beacon)
-for(let i=0;i<5;i++)object(beacon,new T.TorusGeometry(2.7,.085,6,40),0xffdb75,6.5,2+i*2,-15.5,true).rotation.x=Math.PI/2
-const beam=object(scene,new T.CylinderGeometry(5,1,48,24,1,true),0xffef87,6.5,35,-15.5,true)
-beam.material.transparent=true;beam.material.opacity=.45
-const pits=sites.map(([,x,z,color],i)=>{
- const group=new T.Group()
- group.position.set(x,.06,z);scene.add(group)
- object(group,new T.CylinderGeometry(.99,.99,.026,32),0x452a32,0,0,0)
- const mound=object(group,new T.DodecahedronGeometry(.83,1),0x925139,0,0,0)
- const rim=object(group,new T.TorusGeometry(1,.026,6,48),color,0,.035,0,true)
- rim.rotation.x=Math.PI/2
- for(let j=0;j<12;j++){
-  const a=j*2.4,r=.21+.052*j
-  const ore=object(mound,new T.OctahedronGeometry(.14),color,r*Math.sin(a),Math.sqrt(.72-r*r),r*Math.cos(a),true)
-  ore.scale.y=1.7;ore.rotation.z=Math.sin(j)*.6
- }
- const marker=object(group,new T.OctahedronGeometry(.21),color,0,1,0,true)
- return {group,mound,rim,marker}
-})
-const chips=Array.from({length:10},()=>object(scene,new T.OctahedronGeometry(.056),0xffcc44,0,0,0,true))
-let burst=0
-function strike(i,hp){
- const pit=state.pits[i],site=sites[i]
- cooldown=interval()
- burst=.38
- for(const chip of chips){
-  chip.position.copy(pits[i].group.position)
-  chip.material.color.setHex(site[3])
- }
- pit.hits+=power()
- if(pit.hits>=hp){
-  const rare=Math.random()<.05+.03*state.luck
-  const reward=Math.round(site[5]*(1+Math.min(1,pit.depth*.006)))*(rare?3:1)
-  state.value+=reward;state.items++
-  if(state.items===capacity())holding=false
-  pit.depth++;pit.hits=0
-  toast((rare?'Редкая находка! ':'')+'+'+reward+' ● в рюкзак')
-  refresh()
- }
- save()
-}
-function tick(dt,t){
- cooldown=Math.max(0,cooldown-dt)
- notice-=dt
- if(notice<=0&&$('loot').textContent)$('loot').textContent=''
- beacon.children.forEach((m,i)=>m.visible=i<state.stage)
- beam.visible=state.stage===5
- let nearest=Infinity,i=0
- pits.forEach(({group,marker,mound,rim},j)=>{
-  const d=Math.hypot(group.position.x-p.x,group.position.z-p.z)
-  if(d<nearest){nearest=d;i=j}
-  const open=j<=state.stage
-  marker.position.y=1.15+.12*Math.sin(t*3+j)
-  marker.rotation.y=t
-  marker.visible=d>2.45
-  rim.material.color.setHex(open?sites[j][3]:0x837788)
-  marker.material.color.copy(rim.material.color)
-  const pit=state.pits[j]
-  mound.scale.y=.52-.42*pit.hits/strength(j)
-  mound.visible=open
- })
- const near=nearest<=2.45,open=i<=state.stage,full=state.items>=capacity()
- const pit=state.pits[i],hp=strength(i)
- const valid=near&&open&&!full&&!panel.open
- if(valid&&(holding||keys.has('Space')||queued)&&!cooldown)strike(i,hp)
- queued=false
- swing=Math.sin(Math.PI*cooldown/interval())
- const spot=pits[i].group.position
- facing=near&&cooldown>0?Math.atan2(spot.x-p.x,spot.z-p.z):null
- burst-=dt
- chips.forEach((m,j)=>{
-  m.visible=burst>0
-  if(m.visible){
-   m.position.x+=Math.cos(j*7)*dt*2
-   m.position.z+=Math.sin(j*7)*dt*2
-   m.position.y=.32+18*(.38-burst)*burst
+function fresh() {
+  return {
+    snow: tiles.map((cell) => cell.hp),
+    stage: 0,
+    coins: 0,
+    power: 0,
+    width: 0,
+    energy: 0,
+    bag: 0,
+    speed: 0,
+    waiting: [],
+    stock: items.map(() => 0),
+    count: 0,
+    earned: 0,
+    found: 0,
+    seconds: 0,
+    z: 1.25,
+    x: 0,
+    yaw: 0,
+    pitch: -0.39,
+    shift: 1,
   }
- })
- const destination=Math.min(4,state.stage)
- const [name,x,z]=sites[destination]
- const angle=Math.atan2(x-p.x,p.z-z)+yaw
- const arrow='↑↗→↘↓↙←↖'[(Math.round(angle*4/Math.PI)%8+8)%8]
- const guide=arrow+' '+name+' · '+Math.ceil(Math.hypot(x-p.x,z-p.z))+' м'
- $('stage').textContent=state.stage===5?'Маяк горит!':state.stage>0&&destination!==i?'Маяк '+state.stage+'/5 · '+arrow+' '+Math.ceil(Math.hypot(x-p.x,z-p.z))+' м':'Маяк '+state.stage+'/5 · '+costs[state.stage]+' ●'
- $('zone').textContent=near?sites[i][0]+' · '+(open?'глубина '+pit.depth+' м':'нужен маяк '+i):guide
- $('bar').max=hp
- $('bar').value=near?pit.hits:0
- $('help').textContent=full?'Рюкзак полон · Продать (R)':!near?'WASD / джойстик · Тяни для обзора':!open?guide:
-  'Удерживай «Копать» · '+pit.hits+'/'+hp+' · Удар '+power()
- $('dig').disabled=!valid
 }
-function strength(i){
- return Math.ceil(sites[i][4]*(1+Math.min(2,state.pits[i].depth*.012)))
+let state = fresh(),
+  resume = false,
+  storageOK = true
+try {
+  const data = JSON.parse(localStorage.getItem(saveKey))
+  if (data?.snow?.length === tiles.length && data?.stock?.length === items.length) {
+    state = data
+    state.waiting ??= []
+    resume = true
+  }
+} catch {
+  storageOK = false
 }
-refresh()
-save()
-const clock=new T.Clock()
-function draw(){
- const dt=Math.min(.05,clock.getDelta()),t=clock.elapsedTime
- const x=joyX+keys.has('KeyD')-keys.has('KeyA'),z=joyY+keys.has('KeyS')-keys.has('KeyW')
- const speed=dt*(keys.has('ShiftLeft')?8:4)/Math.max(1,Math.hypot(x,z))
- const dx=speed*(x*Math.cos(yaw)+z*Math.sin(yaw)),dz=speed*(z*Math.cos(yaw)-x*Math.sin(yaw))
- const oldX=p.x,oldZ=p.z
- if(free(p.x+dx,p.z))p.x+=dx
- if(free(p.x,p.z+dz))p.z+=dz
- camera.rotation.set(pitch,yaw,0,'YXZ')
- tick(dt,t)
- animateHero(p,p.x-oldX,p.z-oldZ,dt,t,swing,facing,state.power,state.bag)
- follow(dt)
- sky.position.copy(camera.position)
- renderer.render(scene,camera)
- requestAnimationFrame(draw)
+function save() {
+  try {
+    localStorage.setItem(saveKey, JSON.stringify(state))
+    storageOK = true
+  } catch {
+    storageOK = false
+  }
+  $('saved').textContent = storageOK
+    ? 'Автосохранение в этом браузере'
+    : 'Сохранение недоступно. Проверьте настройки браузера.'
+}
+const force = [1, 2, 3, 5, 7, 10, 14, 19, 27]
+const shopList = [
+  ['power', 'Кромка лопаты', [28, 78, 185, 410, 850, 1600, 3150, 6400], (n) => 'Сила ' + force[n]],
+  ['width', 'Ширина ковша', [130, 600, 2200, 5700], (n) => 'До ' + [1, 5, 9, 13, 21][n] + ' клеток'],
+  ['energy', 'Выносливость', [48, 125, 310, 780, 1900, 4100], (n) => 100 + 25 * n + ' сил'],
+  ['bag', 'Рюкзак', [35, 105, 270, 640, 1570, 3300], (n) => 5 + n * 5 + ' мест'],
+  [
+    'speed',
+    'Лёгкий черенок',
+    [75, 235, 720, 1740, 3690],
+    (n) => (0.65 - 0.062 * n).toFixed(2) + ' с за взмах',
+  ],
+]
+const hardness = (cell) => cell.hp * Math.min(8, state.shift)
+const capacity = () => 5 + 5 * state.bag
+const maxEnergy = () => 100 + 25 * state.energy
+const total = () => state.stock.reduce((a, n, i) => a + n * items[i][1], 0)
+const zone = () => stages[Math.min(4, state.stage)].zone
+const cleared = (z) => z.cells.reduce((n, c) => n + (state.snow[c.index] === 0), 0)
+const area = () => [0.47, 1.04, 1.45, 2.04, 2.25][state.width]
+const cost = () => 13 + state.width * 1.6
+const duration = () => 0.65 - 0.062 * state.speed
+let atSignal = false
+let mode = 'title',
+  tab = '',
+  energy = maxEnergy(),
+  rest = 0,
+  exhausted = false,
+  phase = 0,
+  walk = 0,
+  holding = false,
+  queued = false,
+  delay = 0
+let radioTime = 0,
+  messageTime = 0,
+  cinema = 0,
+  autotime = 0,
+  volume = true
+const keys = new Set(),
+  stick = $('stick'),
+  menu = $('menu')
+let joyX = 0,
+  joyY = 0,
+  stickId = null,
+  digId = null,
+  look = null,
+  aimed = null
+let audio, master, noise
+function soundOn() {
+  if (!window.AudioContext) return
+  if (!audio) {
+    audio = new AudioContext()
+    master = audio.createGain()
+    master.gain.value = volume ? 0.37 : 0
+    master.connect(audio.destination)
+    noise = audio.createBuffer(1, audio.sampleRate * 3, audio.sampleRate)
+    const data = noise.getChannelData(0)
+    for (let j = 0; j < data.length; j++) data[j] = Math.random() * 2 - 1
+    const wind = audio.createBufferSource(),
+      low = audio.createBiquadFilter()
+    wind.buffer = noise
+    wind.loop = true
+    low.frequency.value = 320
+    wind.connect(low)
+    low.connect(master)
+    wind.start()
+  }
+  audio.resume().catch(() => {})
+}
+function tone(hz, len = 0.12, when = 0, vol = 0.16) {
+  if (!audio) return
+  const o = audio.createOscillator(),
+    gain = audio.createGain(),
+    t = audio.currentTime + when
+  o.frequency.value = hz
+  gain.gain.setValueAtTime(0.001, t)
+  gain.gain.linearRampToValueAtTime(vol, t + 0.018)
+  gain.gain.exponentialRampToValueAtTime(0.001, t + len)
+  o.connect(gain)
+  gain.connect(master)
+  o.start(t)
+  o.stop(t + len)
+}
+function crunch(volume) {
+  if (!audio) return
+  const source = audio.createBufferSource(),
+    filter = audio.createBiquadFilter(),
+    gain = audio.createGain()
+  const t = audio.currentTime
+  source.buffer = noise
+  filter.type = 'bandpass'
+  filter.frequency.setValueAtTime(2500, t)
+  filter.frequency.exponentialRampToValueAtTime(380, t + 0.24)
+  gain.gain.setValueAtTime(volume, t)
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.31)
+  source.connect(filter)
+  filter.connect(gain)
+  gain.connect(master)
+  source.start(t, Math.random())
+  source.stop(t + 0.34)
+}
+function chime() {
+  ;[523, 659, 784].forEach((n, i) => tone(n, 0.32, i * 0.085))
+}
+function message(str, time = 1.6) {
+  $('toast').textContent = str
+  messageTime = time
+}
+function radio(str) {
+  $('line').textContent = str
+  $('radio').hidden = false
+  radioTime = 6
+  tone(680, 0.09)
+  tone(840, 0.11, 0.125)
+}
+function clearInput() {
+  keys.clear()
+  holding = queued = false
+  look = digId = stickId = null
+  joyX = joyY = 0
+  stick.firstElementChild.style.transform = ''
+}
+function modal(type) {
+  clearInput()
+  tab = type
+  if (document.pointerLockElement) document.exitPointerLock()
+  save()
+  renderMenu()
+  if (!menu.open) menu.showModal()
+  menu.scrollTop = 0
+}
+function closeMenu() {
+  if (tab === 'ending' || tab === 'reset') return
+  menu.close()
+  tab = ''
+  clearInput()
+}
+function sell() {
+  if (!state.count) return
+  const value = total()
+  state.coins += value
+  state.earned += value
+  state.count = 0
+  state.stock.fill(0)
+  collectPending()
+  chime()
+  save()
+  if (menu.open) renderMenu()
+  message('Продано на ' + value + ' ₽')
+}
+function renderMenu() {
+  const content = $('content')
+  content.replaceChildren()
+  $('tabs').hidden = !['shop', 'bag'].includes(tab)
+  $('tabShop').classList.toggle('active', tab === 'shop')
+  $('tabBag').classList.toggle('active', tab === 'bag')
+  $('back').hidden = tab === 'ending' || tab === 'reset'
+  function add(tag, text, css = '') {
+    const el = document.createElement(tag)
+    el.className = css
+    el.textContent = text
+    content.append(el)
+    return el
+  }
+  function button(text, action, primary = false) {
+    const el = add('button', text, primary ? 'primary' : '')
+    el.onclick = action
+    return el
+  }
+  function row(title, caption, price, click) {
+    const el = add('div', '', 'row')
+    const info = document.createElement('div')
+    info.textContent = title
+    if (caption) {
+      const small = document.createElement('small')
+      small.textContent = caption
+      info.append(small)
+    }
+    const tag = document.createElement(click ? 'button' : 'b')
+    tag.textContent = price == null ? 'Макс.' : price + ' ₽'
+    if (click) {
+      tag.disabled = price == null || state.coins < price
+      tag.onclick = click
+    }
+    el.append(info, tag)
+  }
+  if (tab === 'letters') {
+    add('h2', 'Почта перевала · ' + lettersFound() + ' / 5')
+    add(
+      'p',
+      'Почтовая сумка потерялась в метель. Ищи письма под золотыми огоньками. На карте они отмечены звёздочкой. Собери все пять и доставь машинисту.',
+    )
+    letters.forEach(([title, story], i) => {
+      add('b', title)
+      add('p', state.snow[mailCells[i].index] ? 'Ещё под снегом' : story)
+    })
+    button('В рюкзак', () => modal('bag'))
+  } else if (tab === 'bag' || tab === 'shop') {
+    add('div', 'Баланс  ' + state.coins + ' ₽    •    Рюкзак  ' + state.count + ' / ' + capacity(), 'balance')
+    if (state.waiting.length)
+      add('small', 'На дороге ещё ' + state.waiting.length + ' шт. После продажи они займут свободные места.')
+    if (tab === 'shop') {
+      for (const [key, name, prices, desc] of shopList) {
+        const n = state[key],
+          price = prices[n]
+        row(name + ' · ' + (n + 1), desc(n) + (price ? ' → ' + desc(n + 1) : ''), price, () => {
+          if (state.coins < price || price == null) return
+          state.coins -= price
+          state[key]++
+          if (key === 'energy') {
+            energy = maxEnergy()
+            exhausted = false
+          }
+          if (key === 'bag') collectPending()
+          chime()
+          save()
+          renderMenu()
+        })
+      }
+    } else {
+      button('Почта перевала · ' + lettersFound() + ' / 5', () => modal('letters'))
+      if (!state.count)
+        add(
+          'p',
+          'Пока пусто. В сугробах попадаются банки, цепи, провода и другие находки. Скупщик принимает их по радио.',
+        )
+      state.stock.forEach((n, i) => {
+        if (n) row(items[i][0] + ' × ' + n, items[i][1] + ' ₽ за шт.', n * items[i][1])
+      })
+      add(
+        'p',
+        'Оплата за уборку поступает сразу. Когда рюкзак полон, находки остаются на дороге. Заберёшь их автоматически, как только освободишь место.',
+      )
+    }
+    button('Продать всё за ' + total() + ' ₽', sell, true).disabled = !state.count
+    button('Вернуться к уборке', closeMenu)
+  } else if (tab === 'map') {
+    const z = zone()
+    add('h2', z.name)
+    add('p', 'Схема от старта до сигнала. Светлые клетки ещё под снегом. Бирюзовые уже очищены.')
+    const grid = add('div', '', 'map')
+    for (let i = z.end - 1; i >= z.start; i--)
+      for (let x = 0; x < 6; x++) {
+        const tile = tiles[i * 6 + x],
+          m = document.createElement('div')
+        m.style.opacity = state.snow[tile.index] ? 1 : 0.62
+        m.style.background = state.snow[tile.index] ? '#d2e6f7' : '#39beb5'
+        if (x === Math.floor(state.x + 3) && i === Math.floor(-state.z)) m.textContent = '▲'
+        else if (tile === mailCells[z.i] && state.snow[tile.index]) m.textContent = '★'
+        else if (x === 5 && i === z.end - 1) m.textContent = '🔴'
+        grid.append(m)
+      }
+    add(
+      'p',
+      'Расчищено ' + cleared(z) + ' из ' + z.goal + ' м². Сигнал справа вверху. Звезда отмечает письмо.',
+    )
+    button('Продолжить', closeMenu, true)
+  } else if (tab === 'pause') {
+    add('h2', 'Смена на паузе')
+    add(
+      'p',
+      'Расчисти 85% каждого участка и включи сигнал справа. За все 100% полагается премия. Удерживай кнопку уборки, поворачивайся к снегу и двигайся медленно. После передышки силы вернутся.',
+    )
+    add(
+      'p',
+      touch
+        ? 'Слева — движение, справа — обзор. Рюкзак и мастерская вверху справа.'
+        : 'WASD — движение, Shift — бег, ЛКМ или пробел — уборка. Мышь — обзор, стрелки — поворот. I — рюкзак, R — продать, E — мастерская, P — пауза.',
+    )
+    button('Продолжить', closeMenu, true)
+    button('Карта участка · M', () => modal('map'))
+    button('Звук · ' + (volume ? 'вкл' : 'выкл'), () => {
+      volume = !volume
+      if (master) master.gain.value = volume ? 0.37 : 0
+      renderMenu()
+    })
+    button('Начать заново', () => modal('reset'))
+  } else if (tab === 'reset') {
+    add('h2', 'Начать с нуля?')
+    add('p', 'Текущая смена, деньги и улучшения будут потеряны.')
+    button('Оставить прогресс', () => modal('pause'), true)
+    button('Начать заново', () => {
+      state = fresh()
+      begin()
+    })
+  } else {
+    add('h2', 'Поезд ушёл в долину')
+    add('p', 'Лена выходит на связь. «Все 47 человек в вагонах. Впереди чистый путь. Спасибо за смену!»')
+    if (lettersFound() === 5)
+      add(
+        'p',
+        'Два коротких гудка. В окне кабины машинист машет дочке в синем шарфе. Все пять писем добрались домой.',
+      )
+    else
+      add(
+        'p',
+        'В поезд передано писем — ' + lettersFound() + ' из 5. Остальные можно отыскать в следующей смене.',
+      )
+    add(
+      'p',
+      'Смена ' +
+        state.shift +
+        '  ·  ' +
+        Math.floor(state.seconds / 60) +
+        ' мин ' +
+        Math.floor(state.seconds % 60) +
+        ' с',
+    )
+    add(
+      'p',
+      'Расчищено ' +
+        state.snow.filter((h) => !h).length +
+        ' м²  ·  Находок ' +
+        state.found +
+        '  ·  Заработано ' +
+        state.earned +
+        ' ₽',
+    )
+    add(
+      'p',
+      'Плотность снега в следующую смену ×' +
+        Math.min(8, state.shift + 1) +
+        '. Улучшения и деньги сохранятся. Оставшиеся находки скупщик выкупит автоматически.',
+    )
+    button(
+      'Следующая смена с улучшениями',
+      () => {
+        const old = state
+        state = fresh()
+        for (const key of ['power', 'width', 'energy', 'bag', 'speed', 'coins']) state[key] = old[key]
+        state.coins += old.waiting.reduce((a, [, i]) => a + items[i][1], 0)
+        state.coins += old.stock.reduce((a, n, i) => a + n * items[i][1], 0)
+        state.shift = old.shift + 1
+        state.snow = tiles.map((cell) => hardness(cell))
+        begin()
+      },
+      true,
+    )
+    button('Посмотреть финал ещё раз', startCinema)
+  }
+}
+$('back').onclick = closeMenu
+$('mission').onclick = () => modal('map')
+$('work').onclick = () => modal('shop')
+$('inventory').onclick = () => modal('bag')
+$('pause').onclick = () => modal('pause')
+$('tabShop').onclick = () => modal('shop')
+$('tabBag').onclick = () => modal('bag')
+menu.oncancel = (e) => {
+  e.preventDefault()
+  closeMenu()
+}
+menu.onclick = (e) => {
+  if (e.target === menu) {
+    const r = menu.getBoundingClientRect()
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeMenu()
+  }
+}
+function begin() {
+  soundOn()
+  menu.close()
+  tab = ''
+  $('cover').hidden = true
+  $('hud').hidden = false
+  clearInput()
+  train.visible = false
+  energy = maxEnergy()
+  rest = delay = phase = 0
+  exhausted = false
+  mode = 'play'
+  reshape()
+  restoreFinds()
+  save()
+  if (state.stage === 5) return startCinema()
+  radio(stages[state.stage][3])
+}
+$('start').onclick = begin
+if (resume) {
+  $('start').firstChild.textContent = state.stage === 5 ? 'Финал смены ' : 'Продолжить '
+  $('brief').textContent =
+    state.stage === 5
+      ? 'Путь открыт. Последний поезд уже в пути.'
+      : 'Смена ' +
+        state.shift +
+        ' · ' +
+        zone().name +
+        ' · ' +
+        state.coins +
+        ' ₽. Продолжи расчистку пути к станции.'
+}
+$('startHelp').textContent = touch
+  ? 'Джойстик слева  /  Обзор справа  /  Карта по нажатию на цель'
+  : 'WASD — идти   ·   Клик — захват мыши   ·   Пробел — чистить'
+function rotate(x, y) {
+  state.yaw -= x * 0.0032
+  state.pitch = clamp(state.pitch - y * 0.003, -1.34, 0.99)
+}
+function active() {
+  return mode === 'play' && !menu.open
+}
+onkeydown = (e) => {
+  if (menu.open) {
+    if (
+      !e.repeat &&
+      ((e.code === 'KeyE' && tab === 'shop') ||
+        (e.code === 'KeyI' && tab === 'bag') ||
+        (e.code === 'KeyM' && tab === 'map') ||
+        e.code === 'KeyP')
+    )
+      closeMenu()
+    return
+  }
+  if (!active()) return
+  if (!e.repeat) {
+    if (e.code === 'KeyE') return modal('shop')
+    if (e.code === 'KeyI') return modal('bag')
+    if (e.code === 'KeyP' || e.code === 'Escape') return modal('pause')
+    if (e.code === 'KeyF' && atSignal) return activate()
+    if (e.code === 'KeyR') sell()
+    if (e.code === 'KeyM') return modal('map')
+    if (e.code === 'Space') queued = true
+  }
+  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
+  keys.add(e.code)
+}
+onkeyup = (e) => keys.delete(e.code)
+onblur = () => {
+  clearInput()
+  if (active()) save()
+}
+onpagehide = () => {
+  if (mode !== 'title') save()
+}
+document.onvisibilitychange = () => {
+  if (document.hidden) {
+    if (active()) modal('pause')
+    audio?.suspend().catch(() => {})
+  } else audio?.resume().catch(() => {})
+}
+canvas.oncontextmenu = (e) => e.preventDefault()
+canvas.onpointerdown = (e) => {
+  if (!active()) return
+  if (e.pointerType === 'mouse') {
+    if (e.button === 0) holding = queued = true
+    if (!document.pointerLockElement) canvas.requestPointerLock?.()?.catch(() => {})
+  }
+  look = { id: e.pointerId, x: e.clientX, y: e.clientY }
+  if (e.pointerType !== 'mouse') canvas.setPointerCapture(e.pointerId)
+}
+$('scoop').onpointerdown = (e) => {
+  if (!active()) return
+  digId = e.pointerId
+  holding = queued = true
+  e.currentTarget.setPointerCapture(digId)
+}
+$('scoop').oncontextmenu = (e) => e.preventDefault()
+stick.onpointerdown = (e) => {
+  stickId = e.pointerId
+  stick.setPointerCapture(stickId)
+  move(e)
+}
+function move(e) {
+  if (!active()) return
+  if (e.pointerId === stickId) {
+    const r = stick.getBoundingClientRect(),
+      x = e.clientX - r.left - r.width / 2,
+      y = e.clientY - r.top - r.height / 2
+    const scale = Math.max(36, Math.hypot(x, y))
+    joyX = x / scale
+    joyY = y / scale
+    stick.firstElementChild.style.transform = 'translate(' + joyX * 32 + 'px,' + joyY * 32 + 'px)'
+  } else if (document.pointerLockElement === canvas && e.pointerType === 'mouse')
+    rotate(e.movementX, e.movementY)
+  else if (e.pointerId === look?.id) {
+    rotate(e.clientX - look.x, e.clientY - look.y)
+    look.x = e.clientX
+    look.y = e.clientY
+  }
+}
+onpointermove = move
+onpointercancel = onpointerup = (e) => {
+  if (e.pointerType === 'mouse' || e.pointerId === digId) holding = false
+  if (e.pointerId === look?.id) look = null
+  if (e.pointerId === stickId) {
+    stickId = null
+    joyX = joyY = 0
+    stick.firstElementChild.style.transform = ''
+  }
+}
+document.onpointerlockchange = () => {
+  look = null
+  if (!document.pointerLockElement) holding = false
+}
+function startCinema() {
+  clearInput()
+  menu.close()
+  tab = ''
+  mode = 'film'
+  cinema = 0
+  if (document.pointerLockElement) document.exitPointerLock()
+  $('cinematic').hidden = false
+  $('hud').hidden = true
+  train.visible = true
+  train.position.set(33, 0, -end - 4.6)
+  tone(196, 2.4)
+  tone(245, 2.4)
+  tone(293, 1.9, 0.3)
+}
+function film(dt) {
+  cinema += dt
+  const t = cinema
+  // Ease the locomotive to a stop at the platform, then pull the cars past the camera.
+  const arriving = Math.max(0, 1 - t / 7)
+  const departure = Math.max(0, t - 10)
+  train.position.x = 2 + 31 * arriving ** 1.45 - 0.68 * departure ** 2
+  camera.position.set(-1.4, 1.58 + Math.min(2.7, t * 0.13), -end + 0.06 + Math.sin(t * 0.16))
+  camera.lookAt(clamp(train.position.x - 4, -6, 7), 1.7, -end - 4.6)
+  if ((t < 6 || t > 11) && Math.floor(t * 4) !== Math.floor((t - dt) * 4)) crunch(0.14)
+  if (t >= 7 && t - dt < 7) {
+    tone(392, 0.56)
+    if (lettersFound() === 5) tone(392, 0.56, 0.75)
+  }
+  if (t >= 11 && t - dt < 11) {
+    for (const [i, hz] of [261, 329, 392, 523, 659, 587, 523].entries()) tone(hz, 1.7, i * 0.63, 0.115)
+  }
+  $('caption').textContent =
+    t < 5
+      ? 'Платформа № 7   /   06:14'
+      : t < 10
+        ? 'Диспетчер  ·  Все на борту. Можно отправляться.'
+        : t < 14
+          ? 'Машинист  ·  Принял. Спасибо за чистый путь.'
+          : 'Северная линия снова открыта'
+  if (t > 18.2) {
+    $('cinematic').hidden = true
+    mode = 'ended'
+    chime()
+    modal('ending')
+  }
+}
+function nearby() {
+  let best = null,
+    score = Infinity
+  const reach = clamp(1.43 / Math.tan(Math.max(0.1, -state.pitch)), 0.42, 2.3)
+  const sin = Math.sin(state.yaw),
+    cos = Math.cos(state.yaw)
+  if (state.pitch > 0.25) return null
+  for (const cell of tiles) {
+    if (cell.zone.i > state.stage || !state.snow[cell.index]) continue
+    const dx = cell.x - state.x,
+      dz = cell.z - state.z
+    const forward = -sin * dx - cos * dz,
+      side = cos * dx - sin * dz
+    if (forward < -0.42 || dx * dx + dz * dz > 8.4 || Math.abs(side) > 1.27) continue
+    const s = (forward - reach) ** 2 + side * side * 1.5 + (cell.zone.i === state.stage ? 0 : 10)
+    if (s < score) {
+      best = cell
+      score = s
+    }
+  }
+  return best
+}
+function reward(cell) {
+  const k = cell.zone.i,
+    base = [2, 4, 9, 17, 35][k]
+  if (cell === mailCells[k]) {
+    const bonus = [25, 60, 140, 350, 850][k]
+    state.coins += bonus
+    state.earned += bonus
+    chime()
+    radio('Нашлось письмо! +' + bonus + ' ₽. Прочитай его в рюкзаке, в разделе «Почта перевала».')
+  }
+  state.coins += base
+  state.earned += base
+  let pick = null
+  // Each patch has a fixed find, including the opening scoops.
+  const roll = (cell.index * 73 + 17 * state.shift) % 101
+  if (roll < 41 || cell.index === 8 || cell.index === 9) {
+    const rarity = (cell.index * 31 + state.shift * 9) % 100
+    const i = Math.min(
+      items.length - 1,
+      Math.floor(k * 0.78) + (rarity < 45 ? 0 : rarity < 77 ? 1 : rarity < 95 ? 2 : 3),
+    )
+    if (state.count < capacity()) {
+      state.stock[i]++
+      state.count++
+      state.found++
+      pick = items[i][0]
+    } else {
+      state.waiting.push([cell.index, i])
+    }
+    showFind(cell.index, i, !!pick)
+  }
+  return { base, pick }
+}
+function dig(cell) {
+  const r = area()
+  let cash = 0,
+    loot = [],
+    done = 0
+  for (const c of cell.zone.cells) {
+    if (!state.snow[c.index] || (c.x - cell.x) ** 2 + (c.z - cell.z) ** 2 > r * r) continue
+    state.snow[c.index] = Math.max(0, state.snow[c.index] - force[state.power])
+    if (!state.snow[c.index]) {
+      done++
+      const { base, pick } = reward(c)
+      cash += base
+      if (pick) loot.push(pick)
+    }
+  }
+  reshape(-cell.z - r - 1.5, -cell.z + r + 1.5)
+  throwSnow(cell, state.yaw)
+  crunch(0.89)
+  energy = Math.max(0, energy - cost())
+  rest = 0.83
+  if (energy < cost()) exhausted = true
+  delay = duration()
+  if (done) {
+    if (cleared(cell.zone) === cell.zone.cells.length) {
+      const bonus = [70, 200, 450, 900, 2000][cell.zone.i]
+      state.coins += bonus
+      state.earned += bonus
+      chime()
+      radio('Идеальная уборка! Участок очищен полностью. Начислено ещё ' + bonus + ' ₽.')
+    }
+    tone(loot.length ? 880 : 480, 0.13)
+    message(
+      '+' +
+        cash +
+        ' ₽' +
+        (loot.length ? '   ·   ' + loot[0] + (loot.length > 1 ? ' +' + (loot.length - 1) : '') : ''),
+    )
+  }
+  save()
+}
+function nearestSnow(z) {
+  let best = null,
+    d = Infinity
+  for (const c of z.cells)
+    if (state.snow[c.index]) {
+      const ds = (c.x - state.x) ** 2 + (c.z - state.z) ** 2
+      if (ds < d) {
+        d = ds
+        best = c
+      }
+    }
+  return best
+}
+function guide(point, label) {
+  if (!point) return ''
+  const dx = point.x - state.x,
+    dz = point.z - state.z
+  const angle = Math.atan2(dx, -dz) + state.yaw
+  const arrow = '↑↗→↘↓↙←↖'[((Math.round((angle * 4) / PI) % 8) + 8) % 8]
+  return arrow + '  ' + label + '  ·  ' + Math.ceil(Math.hypot(dx, dz)) + ' м'
+}
+function activate() {
+  if (!active() || !atSignal) return
+  atSignal = false
+  $('activate').hidden = true
+  finishZone()
+}
+$('activate').onclick = activate
+function finishZone() {
+  const bonus = [45, 120, 280, 540, 1200][state.stage]
+  state.coins += bonus
+  state.earned += bonus
+  state.stage++
+  chime()
+  save()
+  if (state.stage === 5) return startCinema()
+  message('Сигнал включён   +' + bonus + ' ₽', 3)
+  radio(stages[state.stage][3])
+}
+function hud(z, done, ready) {
+  const pct = Math.floor((100 * done) / z.cells.length)
+  $('number').textContent = 'Участок  0' + (state.stage + 1) + ' / 05'
+  $('place').textContent = z.name
+  $('progress').style.width = pct + '%'
+  $('percent').textContent = pct + '%'
+  $('task').textContent = ready
+    ? 'Сигнал справа · ' + done + ' / ' + z.cells.length + ' м²'
+    : 'Очисти ' + done + ' / ' + z.goal + ' м²'
+  $('load').textContent = state.count + '/' + capacity()
+  $('inventory').style.color = state.count >= capacity() ? '#ffb04e' : 'white'
+  $('money').textContent = state.coins + ' ₽'
+  $('amount').textContent = Math.floor(energy) + ''
+  $('stamina').style.width = (energy / maxEnergy()) * 100 + '%'
+  $('stamina').style.background = exhausted ? '#ff9957' : '#86ecec'
+  $('direction').textContent = ready
+    ? guide(signals[state.stage], 'Сигнал')
+    : !aimed
+      ? guide(nearestSnow(z), 'Сугроб')
+      : ''
+  $('action').textContent = exhausted
+    ? 'Передышка…'
+    : state.count === capacity()
+      ? 'Рюкзак полон · ' + (touch ? 'Открой сумку' : 'R — продать')
+      : atSignal
+        ? ''
+        : ready
+          ? 'Иди к красному огню'
+          : aimed
+            ? (touch ? 'Удерживай «Чистить»' : 'ЛКМ / Пробел · Удерживай') +
+              '  ·  ' +
+              Math.ceil(state.snow[aimed.index] / force[state.power]) +
+              ' ×'
+            : 'Подойди к снегу'
+}
+let eyeHeight = 1.6
+function play(dt, t) {
+  const z = zone()
+  state.seconds += dt
+  if ((autotime += dt) > 3) {
+    autotime = 0
+    save()
+  }
+  if (messageTime > 0 && (messageTime -= dt) <= 0) $('toast').textContent = ''
+  if ((radioTime -= dt) <= 0) $('radio').hidden = true
+  const key = (code) => Number(keys.has(code))
+  rotate((key('ArrowRight') - key('ArrowLeft')) * dt * 650, (key('ArrowDown') - key('ArrowUp')) * dt * 440)
+  const dx = key('KeyD') - key('KeyA') + joyX,
+    dz = key('KeyS') - key('KeyW') + joyY
+  const moving = Math.min(1, Math.hypot(dx, dz)),
+    working = holding || keys.has('Space')
+  const sprint = (key('ShiftLeft') || key('ShiftRight')) && moving && !exhausted && !working
+  const speed = (sprint ? 5.65 : working ? 1.55 : 3.45) / (1 + snowHeight(state.x, state.z) * 0.68)
+  if (sprint) {
+    energy = Math.max(0, energy - 17 * dt)
+    rest = 0.75
+    if (energy < cost()) exhausted = true
+  }
+  const step = (speed * dt) / Math.max(1, Math.hypot(dx, dz))
+  const c = Math.cos(state.yaw),
+    s = Math.sin(state.yaw)
+  const nx = clamp(state.x + (dx * c + dz * s) * step, -2.8, 2.8)
+  const nz = clamp(state.z + (dz * c - dx * s) * step, -z.end + 0.06, 3.2)
+  if (!signals.some((sig) => Math.hypot(nx - sig.x, nz - sig.z) < 0.39)) {
+    state.x = nx
+    state.z = nz
+  } else {
+    // Slide along signal poles instead of trapping the player diagonally.
+    if (!signals.some((sig) => Math.hypot(nx - sig.x, state.z - sig.z) < 0.39)) state.x = nx
+    if (!signals.some((sig) => Math.hypot(state.x - sig.x, nz - sig.z) < 0.39)) state.z = nz
+  }
+  const last = walk
+  walk += speed * dt * moving * 2.85
+  if (Math.floor(walk / PI) !== Math.floor(last / PI)) crunch(0.18)
+  rest -= dt
+  delay = Math.max(0, delay - dt)
+  if (rest <= 0) energy = Math.min(maxEnergy(), energy + dt * (23 + state.energy * 4))
+  if (energy >= maxEnergy() * 0.54) exhausted = false
+  aimed = nearby()
+  if (!delay && aimed && (working || queued) && !exhausted && energy >= cost()) {
+    dig(aimed)
+    if (!state.snow[aimed.index]) aimed = nearby()
+  }
+  queued = false
+  phase = delay ? Math.max(0, 1 - delay / duration()) : 0
+  mark(aimed, area())
+  eyeHeight += (1.58 + Math.max(0, snowHeight(state.x, state.z)) * 0.77 - eyeHeight) * (1 - Math.exp(-dt * 9))
+  camera.position.set(state.x, eyeHeight + 0.026 * moving * Math.sin(walk * 2), state.z)
+  camera.rotation.set(
+    state.pitch + 0.009 * Math.sin(phase * 2 * PI),
+    state.yaw,
+    0.008 * moving * Math.sin(walk),
+    'YXZ',
+  )
+  const done = cleared(z),
+    ready = done >= z.goal
+  hud(z, done, ready)
+  const sig = signals[state.stage]
+  atSignal = ready && Math.hypot(state.x - sig.x, state.z - sig.z) < 2.22
+  $('activate').hidden = !atSignal
+  if (atSignal) $('direction').textContent = ''
+  if (atSignal)
+    $('task').textContent =
+      done === z.cells.length ? 'Участок полностью очищен' : 'Включи сигнал или дочисти до 100%'
+  return moving
+}
+reshape()
+const clock = new T.Clock()
+let frameTime = 0,
+  frameCount = 0
+function draw() {
+  const elapsed = clock.getDelta(),
+    dt = Math.min(0.1, elapsed),
+    t = clock.elapsedTime
+  // Lower fill rate on slower devices while keeping text at native resolution.
+  if (!menu.open && elapsed < 0.6) {
+    frameTime += elapsed
+    if (++frameCount === 50) {
+      if (frameTime > 2.1 && resolution > 0.64) {
+        resolution *= 0.82
+        resize()
+      }
+      frameTime = frameCount = 0
+    }
+  }
+  let moving = 0
+  if (menu.open) {
+    requestAnimationFrame(draw)
+    return
+  }
+  if (mode === 'title') {
+    camera.position.set(-1.66, 1.57, 3.12)
+    camera.rotation.set(0.045, -0.074 + 0.048 * Math.sin(t * 0.19), 0, 'YXZ')
+    aim.visible = false
+  } else if (mode === 'film') {
+    aim.visible = false
+    film(dt)
+  } else if (active()) moving = play(dt, t)
+  worldFrame(dt, t)
+  if (!menu.open) floatFinds(dt, t)
+  renderer.clear()
+  renderer.render(scene, camera)
+  if (mode === 'play') drawGear(phase, walk, moving, t)
+  requestAnimationFrame(draw)
 }
 draw()
